@@ -1,3 +1,4 @@
+import { databaseRoute } from '@/lib/server/db';
 import { NextRequest } from 'next/server';
 import { authenticateRequest } from '@/lib/server/auth';
 import { db, logAudit, logCustodyEvent } from '@/lib/server/db';
@@ -13,7 +14,7 @@ interface DispatchPayload {
 }
 
 // POST /api/v1/manifests/{id}/dispatch — WF-04, TRN-004 atomic dispatch sealing
-export async function POST(
+async function handlePOST(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
@@ -125,3 +126,5 @@ export async function POST(
     dispatched_at: now
   });
 }
+
+export const POST = databaseRoute(handlePOST, true);

@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation';
 import { Suspense } from 'react';
 import { findReceipt } from '@/lib/server/receipt';
+import { withDatabase } from '@/lib/server/db';
 
 export const metadata = { title: 'Verify payment receipt | Platinum Courier', robots: { index: false, follow: false } };
 
@@ -11,7 +12,7 @@ export default function VerifyReceipt(props: Props) {
 
 async function PaymentRecord({ params }: Props) {
   const { key } = await params;
-  const receipt = findReceipt(key);
+  const receipt = await withDatabase(() => findReceipt(key));
   if (!receipt) notFound();
   const { payment, parcel, route } = receipt;
   return <main className="min-h-dvh grid place-items-center bg-bg-primary p-5">

@@ -1,3 +1,4 @@
+import { databaseRoute } from '@/lib/server/db';
 import { NextRequest } from 'next/server';
 import { v4 as uuidv4 } from 'uuid';
 import { authenticateRequest, generateNumericOtp, generateSalt, hashOtp } from '@/lib/server/auth';
@@ -8,7 +9,7 @@ import { queueNotification } from '@/lib/server/sms-gateway';
 const MAX_REGENERATIONS = 3;
 
 // POST /api/v1/parcels/{ref}/otp/regenerate — WF-08
-export async function POST(
+async function handlePOST(
   req: NextRequest,
   context: { params: Promise<{ ref: string }> }
 ) {
@@ -112,3 +113,5 @@ export async function POST(
     notification_id: ntf.notification_id
   });
 }
+
+export const POST = databaseRoute(handlePOST, true);

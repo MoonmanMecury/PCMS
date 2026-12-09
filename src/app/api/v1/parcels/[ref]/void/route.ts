@@ -1,3 +1,4 @@
+import { databaseRoute } from '@/lib/server/db';
 import { NextRequest } from 'next/server';
 import { authenticateRequest, verifyPassword } from '@/lib/server/auth';
 import { canAccessParcel, db, logAudit, logCustodyEvent } from '@/lib/server/db';
@@ -11,7 +12,7 @@ interface VoidPayload {
 }
 
 // POST /api/v1/parcels/{ref}/void — WF-14, OVR-003, TCR-010
-export async function POST(
+async function handlePOST(
   req: NextRequest,
   context: { params: Promise<{ ref: string }> }
 ) {
@@ -122,3 +123,5 @@ export async function POST(
     timestamp: now
   });
 }
+
+export const POST = databaseRoute(handlePOST, true);

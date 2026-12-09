@@ -1,3 +1,4 @@
+import { databaseRoute } from '@/lib/server/db';
 import { NextRequest } from 'next/server';
 import { v4 as uuidv4 } from 'uuid';
 import { authenticateRequest, generateNumericOtp, generateSalt, hashOtp } from '@/lib/server/auth';
@@ -6,7 +7,7 @@ import { authFailureResponse, jsonError, jsonSuccess, parseJsonBody } from '@/li
 import { queueNotification } from '@/lib/server/sms-gateway';
 
 // POST /api/v1/parcels/{ref}/storage-allocate — WF-07, TRN-007/008, DEC-015
-export async function POST(
+async function handlePOST(
   req: NextRequest,
   context: { params: Promise<{ ref: string }> }
 ) {
@@ -130,3 +131,5 @@ export async function POST(
     notification_status: notification.delivery_status
   });
 }
+
+export const POST = databaseRoute(handlePOST, true);

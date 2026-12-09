@@ -1,10 +1,11 @@
+import { databaseRoute } from '@/lib/server/db';
 import { NextRequest } from 'next/server';
 import { authenticateRequest } from '@/lib/server/auth';
 import { db, logAudit } from '@/lib/server/db';
 import { authFailureResponse, jsonSuccess } from '@/lib/server/http';
 
 // POST /api/v1/auth/logout
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   const authRes = await authenticateRequest(req);
   if (!authRes.ok) return authFailureResponse(authRes);
 
@@ -28,3 +29,5 @@ export async function POST(req: NextRequest) {
     timestamp: new Date().toISOString()
   });
 }
+
+export const POST = databaseRoute(handlePOST, true);

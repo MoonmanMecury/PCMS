@@ -1,3 +1,4 @@
+import { databaseRoute } from '@/lib/server/db';
 import { NextRequest } from 'next/server';
 import { v4 as uuidv4 } from 'uuid';
 import { authenticateRequest } from '@/lib/server/auth';
@@ -5,7 +6,7 @@ import { db, logAudit, logCustodyEvent } from '@/lib/server/db';
 import { authFailureResponse, jsonError, jsonSuccess, parseJsonBody } from '@/lib/server/http';
 
 // POST /api/v1/manifests/{id}/verify-scan — FR-REC-002, DEC-002, WF-06
-export async function POST(
+async function handlePOST(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
@@ -130,3 +131,5 @@ export async function POST(
     audio_feedback: 'CONFIRM_CHIME_1000HZ'
   });
 }
+
+export const POST = databaseRoute(handlePOST, true);

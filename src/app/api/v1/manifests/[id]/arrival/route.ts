@@ -1,10 +1,11 @@
+import { databaseRoute } from '@/lib/server/db';
 import { NextRequest } from 'next/server';
 import { authenticateRequest } from '@/lib/server/auth';
 import { db, logAudit, logCustodyEvent } from '@/lib/server/db';
 import { authFailureResponse, jsonError, jsonSuccess, parseJsonBody } from '@/lib/server/http';
 
 // POST /api/v1/manifests/{id}/arrival — WF-06, DEC-002 (Arrival does NOT auto-receive parcels)
-export async function POST(
+async function handlePOST(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
@@ -93,3 +94,5 @@ export async function POST(
     arrived_at: now
   });
 }
+
+export const POST = databaseRoute(handlePOST, true);

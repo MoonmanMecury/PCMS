@@ -1,3 +1,4 @@
+import { databaseRoute } from '@/lib/server/db';
 import { NextRequest } from 'next/server';
 import { v4 as uuidv4 } from 'uuid';
 import { authenticateRequest } from '@/lib/server/auth';
@@ -40,7 +41,7 @@ interface RegisterParcelPayload {
 }
 
 // POST /api/v1/parcels/register — FR-BOK-001..004, WF-01
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   const authRes = await authenticateRequest(req, ['COUNTER_CLERK', 'BRANCH_MGR', 'SYS_ADMIN']);
   if (!authRes.ok) return authFailureResponse(authRes);
 
@@ -204,3 +205,5 @@ export async function POST(req: NextRequest) {
   storeIdempotencyResult(req, idemScope, 201, responsePayload);
   return jsonSuccess(responsePayload, 201);
 }
+
+export const POST = databaseRoute(handlePOST, true);

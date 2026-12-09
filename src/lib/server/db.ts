@@ -3,6 +3,8 @@
 // database queries are cleanly isolated so production can swap to a pg connection pool.
 
 import { hashPassword, hashOtp, generateSalt } from './crypto';
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { Pool } from 'pg';
 
 // ============================================================================
 // TYPES (mirror DDL enums)
@@ -492,7 +494,77 @@ function initDb(): InMemoryDb {
   return dbInstance;
 }
 
-export const db = initDb();
+const requestDatabase = new AsyncLocalStorage<InMemoryDb>();
+let pool: Pool | undefined;
+
+export const db = new Proxy({} as InMemoryDb, {
+  get(_, key: keyof InMemoryDb) {
+    return (requestDatabase.getStore() ?? initDb())[key];
+  },
+  set(_, key: keyof InMemoryDb, value: unknown) {
+    return Reflect.set(requestDatabase.getStore() ?? initDb(), key, value);
+  },
+});
+
+type StoredState = Omit<InMemoryDb, 'active_sessions' | 'revoked_jtis' | 'idempotency_cache'> & {
+  active_sessions: [string, string][];
+  revoked_jtis: string[];
+  idempotency_cache: [string, { status: number; body: unknown }][];
+};
+
+function serialize(state: InMemoryDb): StoredState {
+  return {
+    ...state,
+    active_sessions: [...state.active_sessions],
+    revoked_jtis: [...state.revoked_jtis],
+    idempotency_cache: [...state.idempotency_cache],
+  };
+}
+
+export async function withDatabase<T>(operation: () => Promise<T> | T, write = false): Promise<T> {
+  const connectionString = process.env.PCMS_DATABASE_URL;
+  if (!connectionString || requestDatabase.getStore()) return operation();
+  pool ??= new Pool({ connectionString, max: 2, connectionTimeoutMillis: 5000, idleTimeoutMillis: 10000 });
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    if (write) await client.query('SELECT pg_advisory_xact_lock(52760154)');
+    const existing = await client.query<{ payload: StoredState }>('SELECT payload FROM pcms_private.state WHERE id = 1');
+    const seed = () => {
+      const initial = serialize(initDb());
+      return { ...initial, users: process.env.DEMO_USER_PASSWORD ? initial.users.filter(user => user.assigned_role === 'SYS_ADMIN') : [],
+        parcels: [], otp_records: [], _parcelSeq: 0 };
+    };
+    const stored = existing.rows[0]?.payload ?? seed();
+    const state: InMemoryDb = {
+      ...stored,
+      active_sessions: new Map(stored.active_sessions),
+      revoked_jtis: new Set(stored.revoked_jtis),
+      idempotency_cache: new Map(stored.idempotency_cache),
+    };
+    const result = await requestDatabase.run(state, operation);
+    if (write && !(result instanceof Response && result.status >= 500 && result.status !== 502)) {
+      await client.query(
+        'INSERT INTO pcms_private.state (id, payload) VALUES (1, $1::jsonb) ON CONFLICT (id) DO UPDATE SET payload = EXCLUDED.payload',
+        [JSON.stringify(serialize(state))]
+      );
+    }
+    await client.query('COMMIT');
+    return result;
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+export function databaseRoute<Args extends unknown[], Result>(
+  handler: (...args: Args) => Promise<Result> | Result,
+  write = false
+) {
+  return (...args: Args) => withDatabase(() => handler(...args), write);
+}
 
 // ============================================================================
 // SEQUENCE GENERATORS

@@ -1,3 +1,4 @@
+import { databaseRoute } from '@/lib/server/db';
 import { NextRequest } from 'next/server';
 import { v4 as uuidv4 } from 'uuid';
 import { authenticateRequest } from '@/lib/server/auth';
@@ -5,7 +6,7 @@ import { canAccessManifest, db, logAudit, nextManifestNumber } from '@/lib/serve
 import { authFailureResponse, jsonError, jsonSuccess, parseJsonBody } from '@/lib/server/http';
 
 // GET /api/v1/manifests — Branch-isolated manifest listing (DEC-004)
-export async function GET(req: NextRequest) {
+async function handleGET(req: NextRequest) {
   const authRes = await authenticateRequest(req);
   if (!authRes.ok) return authFailureResponse(authRes);
 
@@ -21,7 +22,7 @@ export async function GET(req: NextRequest) {
 }
 
 // POST /api/v1/manifests — Create single-leg outbound manifest (DEC-001, WF-03)
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   const authRes = await authenticateRequest(req, ['DISPATCH_CLERK', 'BRANCH_MGR', 'SYS_ADMIN']);
   if (!authRes.ok) return authFailureResponse(authRes);
 
@@ -83,3 +84,7 @@ export async function POST(req: NextRequest) {
 
   return jsonSuccess(newManifest, 201);
 }
+
+export const GET = databaseRoute(handleGET);
+
+export const POST = databaseRoute(handlePOST, true);

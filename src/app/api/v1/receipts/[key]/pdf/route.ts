@@ -1,8 +1,9 @@
+import { databaseRoute } from '@/lib/server/db';
 import { PDFDocument, PDFName, PDFString, StandardFonts, rgb } from 'pdf-lib';
 import QRCode from 'qrcode';
 import { findReceipt } from '@/lib/server/receipt';
 
-export async function GET(req: Request, ctx: { params: Promise<{ key: string }> }) {
+async function handleGET(req: Request, ctx: { params: Promise<{ key: string }> }) {
   const { key } = await ctx.params;
   const receipt = findReceipt(key);
   if (!receipt) return new Response(null, { status: 404 });
@@ -36,3 +37,5 @@ export async function GET(req: Request, ctx: { params: Promise<{ key: string }> 
   return new Response(new Uint8Array(await doc.save()), {headers:{'Content-Type':'application/pdf',
     'Content-Disposition':'inline; filename="' + payment.receipt_number + '.pdf"', 'Cache-Control':'private, no-store'}});
 }
+
+export const GET = databaseRoute(handleGET);

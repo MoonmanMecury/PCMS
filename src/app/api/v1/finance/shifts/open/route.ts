@@ -1,3 +1,4 @@
+import { databaseRoute } from '@/lib/server/db';
 import { NextRequest } from 'next/server';
 import { v4 as uuidv4 } from 'uuid';
 import { authenticateRequest } from '@/lib/server/auth';
@@ -5,7 +6,7 @@ import { db, logAudit } from '@/lib/server/db';
 import { authFailureResponse, jsonError, jsonSuccess, parseJsonBody } from '@/lib/server/http';
 
 // GET /api/v1/finance/shifts/open — Fetch current user's open shift (if any)
-export async function GET(req: NextRequest) {
+async function handleGET(req: NextRequest) {
   const authRes = await authenticateRequest(req, ['COUNTER_CLERK', 'BRANCH_MGR', 'SYS_ADMIN']);
   if (!authRes.ok) return authFailureResponse(authRes);
 
@@ -18,7 +19,7 @@ export async function GET(req: NextRequest) {
 }
 
 // POST /api/v1/finance/shifts/open — Open a new cashier drawer shift
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   const authRes = await authenticateRequest(req, ['COUNTER_CLERK', 'BRANCH_MGR', 'SYS_ADMIN']);
   if (!authRes.ok) return authFailureResponse(authRes);
 
@@ -69,3 +70,7 @@ export async function POST(req: NextRequest) {
 
   return jsonSuccess(shift, 201);
 }
+
+export const GET = databaseRoute(handleGET);
+
+export const POST = databaseRoute(handlePOST, true);

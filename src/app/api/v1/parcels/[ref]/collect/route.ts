@@ -1,3 +1,4 @@
+import { databaseRoute } from '@/lib/server/db';
 import { NextRequest } from 'next/server';
 import { v4 as uuidv4 } from 'uuid';
 import { authenticateRequest, verifyOtpHash } from '@/lib/server/auth';
@@ -30,7 +31,7 @@ interface CollectPayload {
 }
 
 // POST /api/v1/parcels/{ref}/collect — FR-COL-001/002, DEC-003, DEC-011, WF-08/09
-export async function POST(
+async function handlePOST(
   req: NextRequest,
   context: { params: Promise<{ ref: string }> }
 ) {
@@ -234,3 +235,5 @@ export async function POST(
     timestamp: now
   });
 }
+
+export const POST = databaseRoute(handlePOST, true);

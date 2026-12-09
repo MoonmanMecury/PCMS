@@ -1,3 +1,4 @@
+import { databaseRoute } from '@/lib/server/db';
 import { NextRequest } from 'next/server';
 import { v4 as uuidv4 } from 'uuid';
 import { authenticateRequest, verifyPassword } from '@/lib/server/auth';
@@ -14,7 +15,7 @@ interface ReconcilePayload {
 }
 
 // POST /api/v1/finance/shifts/reconcile — WF-15, DEC-005, OVR-006
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   const authRes = await authenticateRequest(req, ['COUNTER_CLERK', 'BRANCH_MGR', 'SYS_ADMIN']);
   if (!authRes.ok) return authFailureResponse(authRes);
 
@@ -161,3 +162,5 @@ export async function POST(req: NextRequest) {
     closed_at: now
   });
 }
+
+export const POST = databaseRoute(handlePOST, true);

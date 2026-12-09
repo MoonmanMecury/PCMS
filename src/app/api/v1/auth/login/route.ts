@@ -1,3 +1,4 @@
+import { databaseRoute } from '@/lib/server/db';
 import { NextRequest } from 'next/server';
 import { db, logAudit } from '@/lib/server/db';
 import { isAuthConfigured, signAccessToken, verifyPassword } from '@/lib/server/auth';
@@ -7,7 +8,7 @@ const MAX_FAILED_ATTEMPTS = 5;
 const LOCK_DURATION_MS = 15 * 60 * 1000;
 
 // POST /api/v1/auth/login
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   if (!isAuthConfigured()) {
     return jsonError(503, 'AUTH_UNAVAILABLE', 'Authentication is unavailable.');
   }
@@ -107,3 +108,5 @@ export async function POST(req: NextRequest) {
   response.headers.set('Cache-Control', 'no-store');
   return response;
 }
+
+export const POST = databaseRoute(handlePOST, true);

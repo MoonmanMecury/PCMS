@@ -1,3 +1,4 @@
+import { databaseRoute } from '@/lib/server/db';
 import { NextRequest } from 'next/server';
 import { v4 as uuidv4 } from 'uuid';
 import { authenticateRequest, verifyPassword } from '@/lib/server/auth';
@@ -20,7 +21,7 @@ interface EmergencyReleasePayload {
 }
 
 // POST /api/v1/parcels/{ref}/emergency-release — FR-COL-003, OVR-001, DEC-010, WF-10
-export async function POST(
+async function handlePOST(
   req: NextRequest,
   context: { params: Promise<{ ref: string }> }
 ) {
@@ -163,3 +164,5 @@ export async function POST(
     timestamp: now
   });
 }
+
+export const POST = databaseRoute(handlePOST, true);

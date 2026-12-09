@@ -1,10 +1,11 @@
+import { databaseRoute } from '@/lib/server/db';
 import { NextRequest } from 'next/server';
 import { authenticateRequest } from '@/lib/server/auth';
 import { db } from '@/lib/server/db';
 import { authFailureResponse, jsonSuccess } from '@/lib/server/http';
 
 // GET /api/v1/auth/me
-export async function GET(req: NextRequest) {
+async function handleGET(req: NextRequest) {
   const authRes = await authenticateRequest(req);
   if (!authRes.ok) return authFailureResponse(authRes);
 
@@ -23,3 +24,5 @@ export async function GET(req: NextRequest) {
     active_branch_name: branch?.branch_name
   });
 }
+
+export const GET = databaseRoute(handleGET);

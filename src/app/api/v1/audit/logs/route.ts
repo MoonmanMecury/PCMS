@@ -1,10 +1,11 @@
+import { databaseRoute } from '@/lib/server/db';
 import { NextRequest } from 'next/server';
 import { authenticateRequest } from '@/lib/server/auth';
 import { db } from '@/lib/server/db';
 import { authFailureResponse, jsonSuccess } from '@/lib/server/http';
 
 // GET /api/v1/audit/logs — Branch-isolated or HQ audit trail query (DEC-014)
-export async function GET(req: NextRequest) {
+async function handleGET(req: NextRequest) {
   const authRes = await authenticateRequest(req, ['BRANCH_MGR', 'HO_ADMIN', 'SYS_ADMIN']);
   if (!authRes.ok) return authFailureResponse(authRes);
 
@@ -28,3 +29,5 @@ export async function GET(req: NextRequest) {
     returned: Math.min(logs.length, limit)
   });
 }
+
+export const GET = databaseRoute(handleGET);

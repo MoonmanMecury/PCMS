@@ -1,3 +1,4 @@
+import { databaseRoute } from '@/lib/server/db';
 import { NextRequest } from 'next/server';
 import { authenticateRequest } from '@/lib/server/auth';
 import { canAccessParcel, db, logAudit, logCustodyEvent } from '@/lib/server/db';
@@ -11,7 +12,7 @@ interface ReturnAuthorizePayload {
 }
 
 // POST /api/v1/returns/authorize — WF-13, TRN-016
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   const authRes = await authenticateRequest(req, ['BRANCH_MGR', 'SYS_ADMIN', 'HO_ADMIN']);
   if (!authRes.ok) return authFailureResponse(authRes);
 
@@ -93,3 +94,5 @@ export async function POST(req: NextRequest) {
     timestamp: now
   });
 }
+
+export const POST = databaseRoute(handlePOST, true);

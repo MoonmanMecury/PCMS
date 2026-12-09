@@ -1,10 +1,11 @@
+import { databaseRoute } from '@/lib/server/db';
 import { NextRequest } from 'next/server';
 import { authenticateRequest } from '@/lib/server/auth';
 import { canAccessManifest, canAccessParcel, db } from '@/lib/server/db';
 import { authFailureResponse, jsonSuccess } from '@/lib/server/http';
 
 // GET /api/v1/reports/branch-dashboard
-export async function GET(req: NextRequest) {
+async function handleGET(req: NextRequest) {
   const authRes = await authenticateRequest(req);
   if (!authRes.ok) return authFailureResponse(authRes);
 
@@ -61,3 +62,5 @@ export async function GET(req: NextRequest) {
     generated_at: new Date().toISOString()
   });
 }
+
+export const GET = databaseRoute(handleGET);

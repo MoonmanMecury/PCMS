@@ -1,10 +1,11 @@
+import { databaseRoute } from '@/lib/server/db';
 import { NextRequest } from 'next/server';
 import { authenticateRequest } from '@/lib/server/auth';
 import { canAccessParcel, db } from '@/lib/server/db';
 import { authFailureResponse, jsonError, jsonSuccess } from '@/lib/server/http';
 
 // GET /api/v1/parcels/{ref}
-export async function GET(
+async function handleGET(
   req: NextRequest,
   context: { params: Promise<{ ref: string }> }
 ) {
@@ -36,3 +37,5 @@ export async function GET(
     collection_record: collectionRecord
   });
 }
+
+export const GET = databaseRoute(handleGET);

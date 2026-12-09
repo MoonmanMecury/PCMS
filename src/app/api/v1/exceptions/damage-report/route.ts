@@ -1,3 +1,4 @@
+import { databaseRoute } from '@/lib/server/db';
 import { NextRequest } from 'next/server';
 import { v4 as uuidv4 } from 'uuid';
 import { authenticateRequest } from '@/lib/server/auth';
@@ -21,7 +22,7 @@ interface DamageReportPayload {
 }
 
 // POST /api/v1/exceptions/damage-report — WF-11A, TRN-010
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   const authRes = await authenticateRequest(req, ['RECEIVING_CLERK', 'BRANCH_MGR', 'SYS_ADMIN']);
   if (!authRes.ok) return authFailureResponse(authRes);
 
@@ -129,3 +130,5 @@ export async function POST(req: NextRequest) {
     201
   );
 }
+
+export const POST = databaseRoute(handlePOST, true);

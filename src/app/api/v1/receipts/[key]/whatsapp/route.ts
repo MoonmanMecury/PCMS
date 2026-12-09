@@ -1,10 +1,11 @@
+import { databaseRoute } from '@/lib/server/db';
 import { NextRequest } from 'next/server';
 import { authenticateRequest } from '@/lib/server/auth';
 import { authFailureResponse, jsonError, jsonSuccess } from '@/lib/server/http';
 import { findReceipt } from '@/lib/server/receipt';
 import { logAudit } from '@/lib/server/db';
 
-export async function POST(req: NextRequest, ctx: { params: Promise<{ key: string }> }) {
+async function handlePOST(req: NextRequest, ctx: { params: Promise<{ key: string }> }) {
   const session = await authenticateRequest(req, ['COUNTER_CLERK','BRANCH_MGR','SYS_ADMIN']);
   if (!session.ok) return authFailureResponse(session);
   const { key } = await ctx.params;
@@ -40,3 +41,5 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ key: strin
   return payment.whatsapp_status === 'accepted' ? jsonSuccess({accepted:true})
     : jsonError(502,'SEND_FAILED',payment.whatsapp_status === 'unknown' ? 'WhatsApp acceptance could not be confirmed.' : 'WhatsApp declined the receipt.');
 }
+
+export const POST = databaseRoute(handlePOST, true);

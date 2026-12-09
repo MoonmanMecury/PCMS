@@ -1,3 +1,4 @@
+import { databaseRoute } from '@/lib/server/db';
 import { NextRequest } from 'next/server';
 import { v4 as uuidv4 } from 'uuid';
 import { authenticateRequest } from '@/lib/server/auth';
@@ -5,7 +6,7 @@ import { db, logAudit, logCustodyEvent } from '@/lib/server/db';
 import { authFailureResponse, jsonError, jsonSuccess } from '@/lib/server/http';
 
 // POST /api/v1/manifests/{id}/finalize — WF-06 & WF-11B finalize receiving & flag missing parcels
-export async function POST(
+async function handlePOST(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
@@ -121,3 +122,5 @@ export async function POST(
     closed_at: now
   });
 }
+
+export const POST = databaseRoute(handlePOST, true);
