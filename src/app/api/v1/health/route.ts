@@ -6,7 +6,9 @@ export async function GET() {
   let branchesLoaded: number;
   try {
     branchesLoaded = await withDatabase(() => db.branches.length);
-  } catch {
+  } catch (error) {
+    const code = error instanceof Error && 'code' in error ? String(error.code) : 'CONNECTION_FAILED';
+    console.error('PCMS database health check failed', /^[A-Z0-9_]+$/.test(code) ? code : 'CONNECTION_FAILED');
     return NextResponse.json({ status: 'UNAVAILABLE', service: 'pcms-api' }, { status: 503 });
   }
   return NextResponse.json({
