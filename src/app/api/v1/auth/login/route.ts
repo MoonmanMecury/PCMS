@@ -10,6 +10,14 @@ const LOCK_DURATION_MS = 15 * 60 * 1000;
 // POST /api/v1/auth/login
 async function handlePOST(req: NextRequest) {
   if (!isAuthConfigured()) {
+    const settingStatus = (key: string) => {
+      const value = process.env[key];
+      return !value ? 'missing' : Buffer.byteLength(value) < 32 ? 'too short' : 'configured';
+    };
+    console.error('PCMS authentication configuration', {
+      JWT_SECRET: settingStatus('JWT_SECRET'),
+      OTP_PEPPER: settingStatus('OTP_PEPPER'),
+    });
     return jsonError(503, 'AUTH_UNAVAILABLE', 'Authentication is unavailable.');
   }
   const parsed = await parseJsonBody<{ username?: string; password?: string }>(req);
