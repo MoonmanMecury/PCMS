@@ -1,179 +1,107 @@
 'use client';
 
-import React from 'react';
-import { Parcel } from '@/types';
+import { useEffect, useState } from 'react';
+import { Printer, X } from 'lucide-react';
 import { BRANCHES } from '@/lib/constants';
+import type { DbCollectionRecord, DbParcel } from '@/lib/server/db';
 import { BarcodeRenderer } from './BarcodeRenderer';
-import { Printer, X, CheckCircle, ShieldAlert, UserCheck, Calendar } from 'lucide-react';
+import { Button } from './ui/Button';
 
-interface CollectionReceiptProps {
-  parcel: Parcel;
-  onClose: () => void;
+function branchLabel(id: string) {
+  return BRANCHES.find(branch => branch.id === id)?.name ?? id;
 }
 
-export const CollectionReceipt: React.FC<CollectionReceiptProps> = ({
-  parcel,
-  onClose
-}) => {
-  const originBranch = BRANCHES.find(b => b.id === parcel.originBranchId);
-  const destBranch = BRANCHES.find(b => b.id === parcel.destinationBranchId);
+export function CollectionReceipt({ reference, token, onClose }: {
+  reference: string;
+  token: string;
+  onClose: () => void;
+}) {
+  const [receipt, setReceipt] = useState<{ parcel: DbParcel; collection_record: DbCollectionRecord } | null>(null);
+  const [failed, setFailed] = useState(false);
 
-  const handlePrint = () => {
-    window.print();
-  };
+  useEffect(() => {
+    const controller = new AbortController();
+    async function loadReceipt() {
+      try {
+        const response = await fetch('/api/v1/parcels/' + encodeURIComponent(reference), {
+          headers: { Authorization: 'Bearer ' + token },
+          cache: 'no-store',
+          signal: controller.signal,
+        });
+        if (!response.ok) throw new Error('Unable to load collection');
+        const { data } = await response.json();
+        if (!data?.collection_record || data.parcel?.current_parcel_status !== 'COLLECTED') {
+          throw new Error('Missing collection record');
+        }
+        setReceipt(data);
+      } catch {
+        if (!controller.signal.aborted) setFailed(true);
+      }
+    }
+    void loadReceipt();
+    return () => controller.abort();
+  }, [reference, token]);
+
+  const parcel = receipt?.parcel;
+  const collection = receipt?.collection_record;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#F4F6FF] backdrop-blur-sm">
-      <div className="bg-white border border-[#DDE3F5] rounded-2xl w-full max-w-xl max-h-[92vh] flex flex-col shadow-2xl overflow-hidden">
-        {/* Modal Controls Bar */}
-        <div className="px-6 py-4 border-b border-[#DDE3F5] flex items-center justify-between bg-[#F4F6FF] no-print">
-          <div className="flex items-center gap-2.5">
-            <div className="p-2 bg-emerald-500/10 text-emerald-400 rounded-lg">
-              <CheckCircle className="w-5 h-5" />
-            </div>
-            <div>
-              <h2 className="text-sm font-bold text-[#0B0F14] uppercase tracking-wider">
-                Official Collection Release Voucher
-              </h2>
-              <p className="text-xs text-[#4C5873] font-mono">{parcel.trackingReference}</p>
-            </div>
+    <div className="collection-receipt-overlay fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-3 backdrop-blur-sm sm:p-6">
+      <section role="dialog" aria-modal="true" aria-labelledby="collection-receipt-title"
+        className="collection-receipt-panel flex max-h-[90dvh] w-full max-w-xl flex-col overflow-hidden rounded-2xl bg-bg-primary shadow-2xl">
+        <header className="no-print flex items-center justify-between gap-2 border-b border-border-primary p-3 sm:p-5">
+          <h2 id="collection-receipt-title" className="text-sm font-semibold text-text-primary">Collection receipt</h2>
+          <div className="flex shrink-0 items-center gap-1">
+            <Button size="sm" disabled={!receipt} leftIcon={<Printer size={16} />} onClick={() => window.print()}>Print receipt</Button>
+            <Button variant="ghost" size="icon" aria-label="Close collection receipt" onClick={onClose}><X size={19} /></Button>
           </div>
-          <div className="flex items-center gap-2">
-            <button
-              onClick={handlePrint}
-              className="px-4 py-2 bg-[#D4F53C] hover:bg-[#D4F53C] text-[#0B0F14] text-xs font-bold rounded-lg flex items-center gap-1.5 transition-all shadow-md active:scale-95 cursor-pointer"
-            >
-              <Printer className="w-4 h-4" />
-              <span>Print Handover Voucher</span>
-            </button>
-            <button
-              onClick={onClose}
-              className="p-2 text-[#4C5873] hover:text-[#0B0F14] hover:bg-[#EDF1FF] rounded-lg transition-colors cursor-pointer"
-            >
-              <X className="w-5 h-5" />
-            </button>
-          </div>
-        </div>
+        </header>
 
-        {/* Printable Document Body */}
-        <div className="flex-1 overflow-y-auto p-6 bg-white printable-document">
-          <div className="max-w-lg mx-auto bg-white text-[#0B0F14] p-6 rounded-xl shadow-lg border border-[#E6EBFB] text-xs font-sans">
-            
-            {/* Header */}
-            <div className="border-b-2 border-[#E3E8F8] pb-3 mb-4 text-center">
-              <h1 className="text-xl font-black uppercase tracking-tight text-[#0B0F14]">
-                PLATINUM COURIER
-              </h1>
-              <p className="text-[10px] uppercase font-bold tracking-widest text-emerald-700">
-                Official Consignment Handover & Custody Discharge Receipt
-              </p>
-              <p className="text-[9px] text-[#59657D] mt-0.5">
-                Terminal Delivery State (TRN-009) • Customer Handover
-              </p>
-
+        {parcel && collection ? (
+          <article className="print-area collection-receipt-paper overflow-y-auto bg-white p-4 text-sm text-slate-950 sm:p-7">
+            <div className="border-b border-slate-200 pb-4 text-center">
+              <h3 className="text-xl font-bold">Platinum Courier</h3>
+              <p>Parcel collection receipt</p>
               <div className="mt-2 flex justify-center">
-                <BarcodeRenderer value={parcel.trackingReference} type="barcode" height={35} width={1.6} />
+                <BarcodeRenderer value={parcel.tracking_reference} height={32} width={1.4} showText={false} />
               </div>
             </div>
-
-            {/* Handover Details */}
-            <div className="space-y-3 mb-4">
-              <div className="bg-slate-50 p-3 rounded border border-[#E6EBFB] grid grid-cols-2 gap-2 text-[10px]">
-                <div>
-                  <span className="text-[#59657D] block uppercase">Tracking Reference:</span>
-                  <span className="font-mono font-bold text-[#0B0F14] text-xs">{parcel.trackingReference}</span>
+            <dl className="grid grid-cols-2 gap-x-3 gap-y-3 break-words py-4 text-xs sm:text-sm">
+              {[
+                ['Receipt number', collection.release_receipt_number],
+                ['Tracking reference', parcel.tracking_reference],
+                ['Collected at (CAT)', new Intl.DateTimeFormat('en-ZM', {
+                  dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Lusaka',
+                }).format(new Date(collection.collection_timestamp))],
+                ['Collection branch', branchLabel(collection.branch_id)],
+                ['Origin branch', branchLabel(parcel.origin_branch_id)],
+                ['Verification', collection.is_manager_override ? 'Manager-authorized release' : 'OTP verified'],
+                ['Collector name', collection.collector_full_name],
+                ['Collector phone', collection.collector_phone],
+                ['Collected by', collection.is_proxy_collection ? 'Authorized proxy' : 'Registered recipient'],
+                ...(collection.is_proxy_collection ? [['Registered recipient', parcel.recipient_name]] : []),
+                ['Goods', parcel.description_of_goods],
+                ['Chargeable weight', parcel.chargeable_weight_kg + ' kg'],
+                ['Declared value', 'ZMW ' + parcel.declared_value_zmw.toFixed(2)],
+                ['Payment status', parcel.payment_status.replaceAll('_', ' ')],
+              ].map(([label, value]) => (
+                <div key={label}>
+                  <dt className="text-slate-600">{label}</dt>
+                  <dd className="font-semibold">{value}</dd>
                 </div>
-                <div>
-                  <span className="text-[#59657D] block uppercase">Collection Date:</span>
-                  <span className="font-mono text-[#0B1A5C]">{new Date(parcel.lastUpdatedTimestamp).toLocaleString()}</span>
-                </div>
-                <div>
-                  <span className="text-[#59657D] block uppercase">Collection Branch:</span>
-                  <span className="font-semibold text-[#0B1A5C]">{destBranch?.name} ({destBranch?.code})</span>
-                </div>
-                <div>
-                  <span className="text-[#59657D] block uppercase">Origin Branch:</span>
-                  <span className="font-semibold text-[#0B1A5C]">{originBranch?.code}</span>
-                </div>
-              </div>
-
-              {/* Collector Details Card */}
-              <div className="bg-emerald-50/70 p-3.5 rounded border border-emerald-200 text-[11px] space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <span className="text-[9px] uppercase font-black tracking-wider text-emerald-800">
-                    {parcel.isProxyCollection ? 'AUTHORISED PROXY COLLECTOR' : 'REGISTERED RECIPIENT COLLECTOR'}
-                  </span>
-                  {parcel.collectorIdNumber === 'MANAGER_OVERRIDE' && (
-                    <span className="px-1.5 py-0.5 rounded text-[8px] font-black bg-red-100 text-red-700 uppercase">
-                      MANAGER OVERRIDE (OVR-001)
-                    </span>
-                  )}
-                </div>
-
-                <div className="grid grid-cols-2 gap-2 pt-1">
-                  <div>
-                    <span className="text-[9px] text-[#59657D] block">Name of Collector:</span>
-                    <span className="font-bold text-[#0B0F14] text-xs">
-                      {parcel.collectorName || parcel.recipientName}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-[9px] text-[#59657D] block">National ID / Verification:</span>
-                    <span className="font-mono font-bold text-[#0B0F14]">
-                      {parcel.collectorIdType || 'NRC'}: {parcel.collectorIdNumber || 'VERIFIED'}
-                    </span>
-                  </div>
-                </div>
-
-                {parcel.isProxyCollection && (
-                  <p className="text-[9px] text-[#4C5873] italic pt-1 border-t border-emerald-200">
-                    Collected on behalf of registered recipient: <strong>{parcel.recipientName}</strong> ({parcel.recipientPhone})
-                  </p>
-                )}
-              </div>
-
-              {/* Consignment Specs */}
-              <div className="border border-[#E6EBFB] rounded p-3 text-[10px] space-y-1">
-                <div className="flex justify-between">
-                  <span className="text-[#59657D]">Goods Description:</span>
-                  <span className="font-semibold text-[#0B1A5C]">{parcel.goodsDescription}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-[#59657D]">Chargeable Weight:</span>
-                  <span className="font-mono text-[#0B1A5C]">{parcel.dimensions.chargeableWeightKg} kg</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-[#59657D]">Declared Value:</span>
-                  <span className="font-mono text-[#0B1A5C]">ZMW {parcel.declaredValueZmw.toLocaleString()}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-[#59657D]">Payment Status:</span>
-                  <span className="font-bold text-emerald-700 font-mono">PAID IN FULL ({parcel.paymentMethod})</span>
-                </div>
-              </div>
-            </div>
-
-            {/* Signature Acknowledgment */}
-            <div className="border-t border-[#D7DFF3] pt-3 text-[10px] space-y-3">
-              <p className="text-[9px] text-[#4C5873]">
-                I hereby acknowledge receipt of the above consignment in good exterior condition and release Platinum Courier of all further transit custody liability.
-              </p>
-
-              <div className="grid grid-cols-2 gap-4 pt-2">
-                <div>
-                  <span className="text-[9px] text-[#4C5873] block mb-4">Customer / Collector Signature:</span>
-                  <div className="border-b border-dashed border-slate-400"></div>
-                </div>
-                <div>
-                  <span className="text-[9px] text-[#4C5873] block mb-4">Handover Clerk Signature:</span>
-                  <div className="border-b border-dashed border-slate-400"></div>
-                </div>
-              </div>
-            </div>
-
-          </div>
-        </div>
-      </div>
+              ))}
+            </dl>
+            <footer className="grid grid-cols-2 gap-4 border-t border-slate-200 pt-6 text-xs">
+              <p className="border-t border-slate-400 pt-2">Collector signature</p>
+              <p className="border-t border-slate-400 pt-2">Handover clerk signature</p>
+            </footer>
+          </article>
+        ) : (
+          <p className="p-5 text-sm text-text-secondary" role={failed ? 'alert' : 'status'}>
+            {failed ? 'No saved collection receipt could be loaded for this parcel.' : 'Loading collection receipt…'}
+          </p>
+        )}
+      </section>
     </div>
   );
-};
+}

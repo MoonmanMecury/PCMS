@@ -13,6 +13,7 @@ interface ParcelRosterProps {
   parcels: Parcel[];
   currentUser: User;
   onSelectParcel: (parcel: Parcel) => void;
+  onPrintReceipt?: (reference: string) => void;
   onRegister?: () => void;
 }
 
@@ -21,6 +22,7 @@ export const ParcelRoster: React.FC<ParcelRosterProps> = ({
   currentUser,
   onSelectParcel,
   onRegister,
+  onPrintReceipt,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
@@ -138,6 +140,7 @@ export const ParcelRoster: React.FC<ParcelRosterProps> = ({
       header: 'Action',
       align: 'right',
       render: parcel => (
+        <div className="flex justify-end gap-2">
         <Button
           variant="secondary"
           size="sm"
@@ -149,6 +152,13 @@ export const ParcelRoster: React.FC<ParcelRosterProps> = ({
         >
           Waybill
         </Button>
+        {onPrintReceipt && parcel.currentStatus === 'COLLECTED' && (
+          <Button variant="secondary" size="sm" onClick={event => {
+            event.stopPropagation();
+            onPrintReceipt(parcel.trackingReference);
+          }}>Collection receipt</Button>
+        )}
+        </div>
       ),
     },
   ];
@@ -211,6 +221,9 @@ export const ParcelRoster: React.FC<ParcelRosterProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border-primary pt-3">
             <StatusBadge status={parcel.currentStatus} size="sm" />
             <Button variant="secondary" size="sm" onClick={() => onSelectParcel(parcel)}>Waybill</Button>
+            {onPrintReceipt && parcel.currentStatus === 'COLLECTED' && (
+              <Button variant="secondary" size="sm" onClick={() => onPrintReceipt(parcel.trackingReference)}>Collection receipt</Button>
+            )}
           </div>
         </article>)}
       </div>

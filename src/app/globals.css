@@ -1412,3 +1412,29 @@ input, select, textarea { max-width: 100%; }
   .black-workspace .app-rail { border-radius: .875rem; }
   .black-workspace .app-shell > header > div { border-radius: .75rem; }
 }
+
+@media print {
+  body:has(.collection-receipt-paper) {
+    background: white !important;
+  }
+
+  .collection-receipt-overlay,
+  .collection-receipt-panel {
+    position: static !important;
+    display: block !important;
+    width: auto !important;
+    max-width: none !important;
+    max-height: none !important;
+    overflow: visible !important;
+    padding: 0 !important;
+    backdrop-filter: none !important;
+  }
+
+  .collection-receipt-panel > header {
+    display: none !important;
+  }
+
+  .collection-receipt-paper {
+    overflow: visible !important;
+  }
+}

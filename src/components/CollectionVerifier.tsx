@@ -3,7 +3,6 @@
 import React, { useState } from 'react';
 import { User, Parcel } from '@/types';
 import { BRANCHES } from '@/lib/constants';
-import { saveStoredParcels } from '@/lib/storage';
 import { playSuccessChime, playErrorBuzzer } from '@/lib/audio-feedback';
 import {
   CheckCircle,
@@ -23,14 +22,14 @@ import {
 interface CollectionVerifierProps {
   currentUser: User;
   parcels: Parcel[];
-  onParcelsUpdate: (parcels: Parcel[]) => void;
-  onPrintCollectionReceipt: (parcel: Parcel) => void;
+  token: string;
+  onPrintCollectionReceipt: (reference: string) => void;
 }
 
 export const CollectionVerifier: React.FC<CollectionVerifierProps> = ({
   currentUser,
   parcels,
-  onParcelsUpdate,
+  token,
   onPrintCollectionReceipt
 }) => {
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -52,6 +51,7 @@ export const CollectionVerifier: React.FC<CollectionVerifierProps> = ({
   const [overrideJustification, setOverrideJustification] = useState<string>('');
 
   // Lockout tracking state
+  const [busy, setBusy] = useState(false);
   const [failedAttempts, setFailedAttempts] = useState<number>(0);
   const [feedback, setFeedback] = useState<{ text: string; type: 'success' | 'error' | 'warning' } | null>(null);
 
@@ -88,111 +88,50 @@ export const CollectionVerifier: React.FC<CollectionVerifierProps> = ({
   };
 
   // VERIFY & RELEASE PARCEL HANDOVER
-  const handleVerifyAndRelease = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!selectedParcel) return;
+  const handleVerifyAndRelease = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!selectedParcel || busy) return;
+    setBusy(true);
+    setFeedback(null);
+    const override = collectionMode === 'MANAGER_OVERRIDE';
+    const proxy = collectionMode === 'PROXY';
+    const identity = { recipient_id_type: collectorIdType, recipient_id_number: collectorIdNumber };
+    const request = override ? {
+      ...identity, manager_password_confirmation: managerPassword, override_justification: overrideJustification,
+    } : {
+      ...identity, otp_code: enteredOtp, is_proxy_collection: proxy,
+      ...(proxy ? { proxy_details: {
+        full_name: proxyName, phone: proxyPhone, id_type: collectorIdType,
+        id_number: collectorIdNumber, relationship_to_recipient: proxyRelationship,
+      } } : {}),
+    };
 
-    // Check brute-force lockout threshold (5 failed attempts per DEC-003)
-    if (failedAttempts >= 5 && collectionMode !== 'MANAGER_OVERRIDE') {
-      playErrorBuzzer();
-      setFeedback({
-        text: 'SECURITY LOCKOUT: Maximum 5 OTP attempts exceeded! Collection locked. Requires Manager Override (WF-10).',
-        type: 'error'
+    try {
+      const response = await fetch('/api/v1/parcels/' + encodeURIComponent(selectedParcel.trackingReference) +
+        (override ? '/emergency-release' : '/collect'), {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+        body: JSON.stringify(request),
       });
-      return;
-    }
-
-    const currentTimestamp = new Date().toISOString();
-
-    // MODE 1 & 2: STANDARD / PROXY (Requires valid OTP)
-    if (collectionMode === 'STANDARD' || collectionMode === 'PROXY') {
-      const targetOtp = selectedParcel.collectionOtpHash || '839201'; // Demo hash/raw
-      if (enteredOtp.trim() !== targetOtp) {
-        playErrorBuzzer();
-        const newAttempts = failedAttempts + 1;
-        setFailedAttempts(newAttempts);
-        setFeedback({
-          text: `INVALID OTP: Code entered does not match stored security hash! (${5 - newAttempts} attempts remaining)`,
-          type: 'error'
-        });
-        return;
-      }
-
-      if (!collectorIdNumber.trim()) {
-        playErrorBuzzer();
-        setFeedback({ text: 'Please enter recipient / collector National ID / NRC number.', type: 'error' });
-        return;
-      }
-
-      if (collectionMode === 'PROXY' && (!proxyName.trim() || !proxyPhone.trim())) {
-        playErrorBuzzer();
-        setFeedback({ text: 'Please enter proxy full name and mobile phone number.', type: 'error' });
-        return;
-      }
-
-      // Success!
-      playSuccessChime();
-      const updatedParcel: Parcel = {
-        ...selectedParcel,
-        currentStatus: 'COLLECTED',
-        currentCustodyHolderType: collectionMode === 'PROXY' ? 'RELEASED_PROXY' : 'RELEASED_CUSTOMER',
-        currentCustodyHolderId: collectionMode === 'PROXY' ? proxyName : selectedParcel.recipientName,
-        isProxyCollection: collectionMode === 'PROXY',
-        collectorName: collectionMode === 'PROXY' ? proxyName : selectedParcel.recipientName,
-        collectorIdType,
-        collectorIdNumber,
-        collectionOtpHash: undefined, // Invalidate OTP
-        lastUpdatedTimestamp: currentTimestamp
-      };
-
-      const updatedList = parcels.map(p => (p.id === updatedParcel.id ? updatedParcel : p));
-      onParcelsUpdate(updatedList);
-      saveStoredParcels(updatedList);
-
-      setSelectedParcelId(null);
-      onPrintCollectionReceipt(updatedParcel);
-    }
-
-    // MODE 3: MANAGER OVERRIDE (WF-10 / OVR-001)
-    if (collectionMode === 'MANAGER_OVERRIDE') {
-      if (!isManagerOrAdmin) {
-        playErrorBuzzer();
-        setFeedback({ text: 'Access Denied: Only Branch Managers or System Admins can authorize emergency overrides.', type: 'error' });
-        return;
-      }
-
-      if (!managerPassword) {
-        playErrorBuzzer();
-        setFeedback({ text: 'Manager password confirmation is required for security audit trail.', type: 'error' });
-        return;
-      }
-
-      if (overrideJustification.trim().length < 20) {
-        playErrorBuzzer();
-        setFeedback({ text: 'Justification statement must be at least 20 characters explaining OTP bypass reason.', type: 'error' });
-        return;
+      const result = await response.json();
+      if (!response.ok) {
+        const attempts = result.error?.details?.failed_attempts;
+        if (typeof attempts === 'number') setFailedAttempts(attempts);
+        throw new Error(result.error?.message || 'Collection could not be verified.');
       }
 
       playSuccessChime();
-      const updatedParcel: Parcel = {
-        ...selectedParcel,
-        currentStatus: 'COLLECTED',
-        currentCustodyHolderType: 'RELEASED_CUSTOMER',
-        currentCustodyHolderId: `${selectedParcel.recipientName} (OVR-001: ${currentUser.fullName})`,
-        isProxyCollection: false,
-        collectorName: selectedParcel.recipientName,
-        collectorIdType: 'NRC',
-        collectorIdNumber: 'MANAGER_OVERRIDE',
-        collectionOtpHash: undefined,
-        lastUpdatedTimestamp: currentTimestamp
-      };
-
-      const updatedList = parcels.map(p => (p.id === updatedParcel.id ? updatedParcel : p));
-      onParcelsUpdate(updatedList);
-      saveStoredParcels(updatedList);
-
       setSelectedParcelId(null);
-      onPrintCollectionReceipt(updatedParcel);
+      setEnteredOtp('');
+      setManagerPassword('');
+      setCollectorIdNumber('');
+      setFeedback({ text: 'Collection saved.', type: 'success' });
+      onPrintCollectionReceipt(selectedParcel.trackingReference);
+    } catch (error) {
+      playErrorBuzzer();
+      setFeedback({ text: error instanceof Error ? error.message : 'Collection could not be verified.', type: 'error' });
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -270,14 +209,6 @@ export const CollectionVerifier: React.FC<CollectionVerifierProps> = ({
                       </div>
 
                       {/* Demo OTP reveal pill */}
-                      {parcel.collectionOtpHash && (
-                        <div className="mt-2.5 pt-2 border-t border-border-primary flex items-center justify-between text-[10px] text-text-muted font-mono">
-                          <span>Demo Recipient OTP:</span>
-                          <span className="bg-emerald-500/20 text-emerald-400 font-black px-1.5 py-0.5 rounded">
-                            {parcel.collectionOtpHash}
-                          </span>
-                        </div>
-                      )}
                     </div>
                   );
                 })
@@ -517,7 +448,7 @@ export const CollectionVerifier: React.FC<CollectionVerifierProps> = ({
                 {/* Action Buttons */}
                 <div className="pt-2 flex items-center justify-end gap-3 border-t border-border-primary">
                   <button
-                    type="submit"
+                    type="submit" disabled={busy}
                     className="px-6 py-2.5 bg-emerald-500 hover:bg-emerald-400 text-text-primary font-bold rounded-lg flex items-center gap-2 transition-all shadow-md active:scale-95 cursor-pointer"
                   >
                     <CheckCircle className="w-4 h-4" />

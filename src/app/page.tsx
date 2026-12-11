@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { User, Parcel, Manifest, NavView } from '@/types';
+import { parcelFromApi } from '@/lib/parcel-api';
 import { StaffLogin } from '@/components/StaffLogin';
 import { getStoredParcels, getStoredManifests, saveStoredParcels, saveStoredManifests } from '@/lib/storage';
 import { Header, HeaderNotification } from '@/components/Header';
@@ -59,12 +60,42 @@ function Workspace({ currentUser, token, signOut }: { currentUser: User; token: 
   // Print modals
   const [selectedParcelForPrint, setSelectedParcelForPrint] = useState<Parcel | null>(null);
   const [selectedManifestForPrint, setSelectedManifestForPrint] = useState<Manifest | null>(null);
-  const [selectedCollectionParcelForPrint, setSelectedCollectionParcelForPrint] = useState<Parcel | null>(null);
+  const [receiptReference, setReceiptReference] = useState<string | null>(null);
+  const [serverParcels, setServerParcels] = useState<Parcel[]>([]);
+  const [collectionRefresh, setCollectionRefresh] = useState(0);
+  const [collectionLoadError, setCollectionLoadError] = useState(false);
 
   // Navigation & shell state
   const [activeView, setActiveView] = useState<NavView>('dashboard');
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
+
+  useEffect(() => {
+    if (activeView !== 'collection' && activeView !== 'roster') return;
+    const controller = new AbortController();
+    async function loadParcels() {
+      try {
+        const response = await fetch('/api/v1/parcels', {
+          headers: { Authorization: 'Bearer ' + token },
+          cache: 'no-store',
+          signal: controller.signal,
+        });
+        if (!response.ok) throw new Error('Unable to load parcels');
+        const { data } = await response.json();
+        setServerParcels(data.map(parcelFromApi));
+        setCollectionLoadError(false);
+      } catch {
+        if (!controller.signal.aborted) setCollectionLoadError(true);
+      }
+    }
+    void loadParcels();
+    return () => controller.abort();
+  }, [activeView, collectionRefresh, token]);
+
+  const inventoryParcels = useMemo(() => {
+    const saved = new Set(serverParcels.map(parcel => parcel.id));
+    return [...serverParcels, ...parcels.filter(parcel => !saved.has(parcel.id))];
+  }, [serverParcels, parcels]);
 
   const { showSuccess, showInfo } = useToast();
 
@@ -324,9 +355,12 @@ function Workspace({ currentUser, token, signOut }: { currentUser: User; token: 
           {activeView === 'collection' && (
             <CollectionVerifier
               currentUser={currentUser}
-              parcels={parcels}
-              onParcelsUpdate={handleParcelsUpdate}
-              onPrintCollectionReceipt={setSelectedCollectionParcelForPrint}
+              token={token}
+              parcels={serverParcels}
+              onPrintCollectionReceipt={reference => {
+                setCollectionRefresh(value => value + 1);
+                setReceiptReference(reference);
+              }}
             />
           )}
 
@@ -338,12 +372,20 @@ function Workspace({ currentUser, token, signOut }: { currentUser: User; token: 
             />
           )}
 
+          {collectionLoadError && (activeView === 'collection' || activeView === 'roster') && (
+            <p role="alert">Could not load saved parcels. Reload the page to retry.</p>
+          )}
+
           {activeView === 'roster' && (
             <ParcelRoster
               onRegister={canRoleAccessView(currentUser.role, 'booking') ? () => navigateTo('booking') : undefined}
-              parcels={parcels}
+              parcels={inventoryParcels}
               currentUser={currentUser}
               onSelectParcel={setSelectedParcelForPrint}
+              onPrintReceipt={reference => {
+                if (serverParcels.some(parcel => parcel.trackingReference === reference)) setReceiptReference(reference);
+                else showInfo('Receipt unavailable', 'This parcel has no saved handover record.');
+              }}
             />
           )}
 
@@ -404,10 +446,12 @@ function Workspace({ currentUser, token, signOut }: { currentUser: User; token: 
         />
       )}
 
-      {selectedCollectionParcelForPrint && (
+      {receiptReference && (
         <CollectionReceipt
-          parcel={selectedCollectionParcelForPrint}
-          onClose={() => setSelectedCollectionParcelForPrint(null)}
+          key={receiptReference}
+          reference={receiptReference}
+          token={token}
+          onClose={() => setReceiptReference(null)}
         />
       )}
     </div>
