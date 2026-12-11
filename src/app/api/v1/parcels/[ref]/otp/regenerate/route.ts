@@ -68,7 +68,9 @@ async function handlePOST(
   const salt = generateSalt();
   const hashedOtp = hashOtp(rawOtp, salt);
   const now = new Date();
-  const expiry = new Date(now.getTime() + 72 * 3600 * 1000).toISOString();
+  const configuredHours = Number(process.env.PCMS_COLLECTION_OTP_HOURS ?? 72);
+  const hours = Number.isInteger(configuredHours) && configuredHours >= 1 && configuredHours <= 168 ? configuredHours : 72;
+  const expiry = new Date(now.getTime() + hours * 3600 * 1000).toISOString();
   const newOtpId = uuidv4();
 
   db.otp_records.push({
@@ -100,7 +102,7 @@ async function handlePOST(
     parcel_id: parcel.parcel_id,
     event_type: 'ARRIVAL_OTP',
     recipient_phone: parcel.recipient_phone,
-    raw_message: `Platinum Courier: Fresh Collection OTP for ${parcel.tracking_reference} at ${branch?.branch_name || 'branch'}: ${rawOtp}. Valid 72 hrs.`,
+    raw_message: `Platinum Courier: Fresh Collection OTP for ${parcel.tracking_reference} at ${branch?.branch_name || 'branch'}: ${rawOtp}. Valid for ${hours} hours.`,
     otp_to_redact: rawOtp
   });
 

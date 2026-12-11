@@ -1,3 +1,4 @@
+import { canLoad } from '@/lib/journeys';
 import { databaseRoute } from '@/lib/server/db';
 import { NextRequest } from 'next/server';
 import { v4 as uuidv4 } from 'uuid';
@@ -32,10 +33,16 @@ async function handlePOST(
     return jsonError(404, 'MANIFEST_NOT_FOUND', `Manifest '${lookup}' not found.`);
   }
 
-  if (manifest.origin_branch_id !== activeBranchId && auth.role !== 'SYS_ADMIN') {
+  if (manifest.origin_branch_id !== activeBranchId) {
     return jsonError(403, 'BRANCH_ISOLATION_VIOLATION', 'Cannot load items onto another branch manifest.');
   }
 
+  if (manifest.journey_id) {
+    const journey = db.fleet?.journeys.find(j => j.id === manifest.journey_id);
+    if (!journey || !canLoad(journey, activeBranchId, manifest.destination_branch_id)) {
+      return jsonError(409, 'JOURNEY_STOP', 'The vehicle must be at the loading branch.');
+    }
+  }
   if (manifest.manifest_status !== 'OPEN') {
     return jsonError(
       409,
@@ -45,7 +52,7 @@ async function handlePOST(
   }
 
   const parcel = db.parcels.find(
-    p => p.tracking_reference.toUpperCase() === ref.toUpperCase() || p.parcel_id === ref
+    p => p.tracking_reference.toUpperCase() === ref.toUpperCase() || p.parcel_id.toUpperCase() === ref.toUpperCase()
   );
   if (!parcel) {
     return jsonError(404, 'PARCEL_NOT_FOUND', `Parcel '${ref}' not found.`, {
@@ -53,10 +60,14 @@ async function handlePOST(
     });
   }
 
-  if (parcel.origin_branch_id !== manifest.origin_branch_id) {
+  if (parcel.origin_branch_id !== manifest.origin_branch_id || parcel.current_custody_branch_id !== activeBranchId) {
     return jsonError(422, 'ORIGIN_BRANCH_MISMATCH', 'Parcel origin does not match manifest origin.', {
       audio_feedback: 'ERROR_BUZZER_250HZ'
     });
+  }
+
+  if (parcel.origin_branch_id === parcel.destination_branch_id) {
+    return jsonError(422, 'SELF_ROUTING_PROHIBITED', 'Parcel origin and destination must differ.');
   }
 
   // DEC-001: Single-leg destination match enforced
@@ -98,7 +109,6 @@ async function handlePOST(
     manifest_item_id: uuidv4(),
     manifest_id: manifest.manifest_id,
     parcel_id: parcel.parcel_id,
-    loading_scanned_at: now,
     verification_status: 'PENDING' as const
   };
   db.manifest_items.push(item);

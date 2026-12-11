@@ -3,18 +3,29 @@
 import React, { useEffect, useState } from 'react';
 import type { DbAuditLog } from '@/lib/server/db';
 import { Manifest, User } from '@/types';
-import { BRANCHES, DEMO_USERS } from '@/lib/constants';
+import { BRANCHES } from '@/lib/constants';
 import { Card, CardHeader } from '@/components/ui/Card';
 import { DataTable, Column } from '@/components/ui/DataTable';
 import { Badge, StatusBadge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Users, CarFront, ShieldCheck, UserCircle,  } from 'lucide-react';
 
-export const EmployeesView: React.FC<{ currentUser: User }> = ({ currentUser }) => {
-  const isGlobal = currentUser.role === 'SYS_ADMIN' || currentUser.role === 'HO_ADMIN';
-  const staff = isGlobal
-    ? DEMO_USERS
-    : DEMO_USERS.filter(u => u.homeBranchId === currentUser.homeBranchId);
+type StaffMember = Omit<User, 'tenantId'>;
+
+export const EmployeesView: React.FC<{ token: string }> = ({ token }) => {
+  const [staff, setStaff] = useState<StaffMember[]>();
+  const [error, setError] = useState('');
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch('/api/v1/directory?view=staff', { headers: { Authorization: 'Bearer ' + token }, signal: controller.signal })
+      .then(async response => {
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.message ?? 'Could not load staff directory.');
+        setStaff(result.data);
+      })
+      .catch(cause => { if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : 'Could not load staff directory.'); });
+    return () => controller.abort();
+  }, [token]);
 
   const columns: Column<User>[] = [
     { key: 'employeeNumber', header: 'Emp #', sortable: true, render: u => <span className="font-mono font-bold text-brand-primary">{u.employeeNumber}</span> },
@@ -32,12 +43,12 @@ export const EmployeesView: React.FC<{ currentUser: User }> = ({ currentUser }) 
   return (
     <Card variant="default" padding="lg" className="space-y-4">
       <CardHeader
-        title="Branch Staff & Role Directory"
-        subtitle="Demo RBAC directory — production staff provisioning runs via Admin IAM"
+        title="Staff directory"
+        subtitle="Staff accounts and branch assignments"
         icon={<Users className="w-4 h-4" />}
-        action={<Badge variant="info">Demo Directory Fixture</Badge>}
       />
-      <DataTable columns={columns} data={staff} keyExtractor={u => u.id} />
+      {error && <p role="alert" className="text-sm text-error">{error}</p>}
+      <DataTable columns={columns} data={staff ?? []} keyExtractor={u => u.id} loading={!staff && !error} />
     </Card>
   );
 };
@@ -149,19 +160,19 @@ export const ProfileView: React.FC<{ currentUser: User }> = ({
         />
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
           <div className="p-3.5 rounded-xl bg-bg-tertiary/40 border border-border-primary">
-            <span className="text-[10px] uppercase text-text-muted block">Full Name</span>
+            <span className="text-xs text-text-muted block">Full Name</span>
             <span className="font-bold text-sm text-text-primary">{currentUser.fullName}</span>
           </div>
           <div className="p-3.5 rounded-xl bg-bg-tertiary/40 border border-border-primary">
-            <span className="text-[10px] uppercase text-text-muted block">Employee Number</span>
+            <span className="text-xs text-text-muted block">Employee Number</span>
             <span className="font-mono font-bold text-sm text-brand-primary">{currentUser.employeeNumber}</span>
           </div>
           <div className="p-3.5 rounded-xl bg-bg-tertiary/40 border border-border-primary">
-            <span className="text-[10px] uppercase text-text-muted block">Assigned Role</span>
+            <span className="text-xs text-text-muted block">Assigned Role</span>
             <span className="font-mono font-bold text-text-primary">{currentUser.role}</span>
           </div>
           <div className="p-3.5 rounded-xl bg-bg-tertiary/40 border border-border-primary">
-            <span className="text-[10px] uppercase text-text-muted block">Home Branch</span>
+            <span className="text-xs text-text-muted block">Home Branch</span>
             <span className="font-semibold text-text-primary">{branch?.name} ({branch?.code})</span>
           </div>
         </div>

@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Parcel } from '@/types';
 import { BarcodeRenderer } from './BarcodeRenderer';
 import { BRANCHES } from '@/lib/constants';
@@ -9,11 +9,26 @@ import { Printer, X } from 'lucide-react';
 interface WaybillPrinterProps {
   parcel: Parcel;
   onClose: () => void;
+  token: string;
 }
 
-export const WaybillPrinter: React.FC<WaybillPrinterProps> = ({ parcel, onClose }) => {
+export const WaybillPrinter: React.FC<WaybillPrinterProps> = ({ parcel, onClose, token }) => {
   const originBranch = BRANCHES.find(b => b.id === parcel.originBranchId);
   const destBranch = BRANCHES.find(b => b.id === parcel.destinationBranchId);
+
+  const [history, setHistory] = useState<{ event_id: number; timestamp_utc: string; previous_status?: string; new_status: string; branch_id: string; acting_user_id: string; related_entity_id?: string }[]>();
+  const [historyError, setHistoryError] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch('/api/v1/parcels/' + encodeURIComponent(parcel.id), {
+      headers: { Authorization: 'Bearer ' + token }, signal: controller.signal,
+    }).then(async response => {
+      if (!response.ok) throw Error('Could not load parcel history');
+      const result = await response.json();
+      setHistory(result.data.custody_history);
+    }).catch(() => { if (!controller.signal.aborted) setHistoryError(true); });
+    return () => controller.abort();
+  }, [parcel.id, token]);
 
   const handlePrint = () => {
     window.print();
@@ -46,6 +61,18 @@ export const WaybillPrinter: React.FC<WaybillPrinterProps> = ({ parcel, onClose 
           </div>
         </div>
 
+        <details className="mt-3 print:hidden">
+          <summary className="cursor-pointer text-sm font-semibold">Movement history</summary>
+          {historyError ? <p>Could not load movement history.</p> : !history ? <p>Loading history…</p> : history.length === 0 ? <p>No movements recorded.</p> :
+            <ol className="max-h-40 space-y-2 overflow-y-auto text-xs">{[...history].sort((a, b) => a.timestamp_utc.localeCompare(b.timestamp_utc)).map(event => (
+              <li key={event.event_id}>
+                <strong>{event.previous_status?.replaceAll('_', ' ') ?? 'New parcel'} → {event.new_status.replaceAll('_', ' ')}</strong>
+                <p>{new Date(event.timestamp_utc).toLocaleString()} · {BRANCHES.find(b => b.id === event.branch_id)?.name ?? event.branch_id} · {event.acting_user_id}</p>
+                {event.related_entity_id && <p>Related record {event.related_entity_id}</p>}
+              </li>
+            ))}</ol>}
+        </details>
+
         {/* Printable Area */}
         <div className="print-area mt-4 border-2 border-dashed border-[#D7DFF3] p-6 rounded-lg bg-slate-50 text-[#0B0F14] font-mono text-xs">
           {/* Header */}
@@ -57,7 +84,7 @@ export const WaybillPrinter: React.FC<WaybillPrinterProps> = ({ parcel, onClose 
             </div>
             <div className="text-right">
               <span className="inline-block bg-white text-[#2449C9] font-black px-2 py-0.5 text-sm rounded">
-                DEST: {destBranch?.code || 'DEST'}
+                DEST: {destBranch?.name || parcel.destinationBranchId}
               </span>
               <p className="text-[10px] text-[#59657D] mt-1">Date: {new Date(parcel.bookingTimestamp).toLocaleDateString()}</p>
             </div>
@@ -65,7 +92,9 @@ export const WaybillPrinter: React.FC<WaybillPrinterProps> = ({ parcel, onClose 
 
           {/* Barcode Section */}
           <div className="py-4 my-2 border-b border-[#D7DFF3] text-center bg-white rounded border">
-            <BarcodeRenderer value={parcel.trackingReference} width={2.2} height={60} showText={true} />
+            <BarcodeRenderer value={parcel.id} type="both" width={1.5} height={60} showText={false} />
+            <p className="mt-2 break-all">Parcel ID {parcel.id}</p>
+            <p>{parcel.trackingReference}</p>
           </div>
 
           {/* Sender & Recipient Grid */}

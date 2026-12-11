@@ -24,7 +24,7 @@ async function handlePOST(
     return jsonError(404, 'MANIFEST_NOT_FOUND', `Manifest '${lookup}' not found.`);
   }
 
-  if (manifest.destination_branch_id !== activeBranchId && auth.role !== 'SYS_ADMIN') {
+  if (manifest.destination_branch_id !== activeBranchId) {
     return jsonError(403, 'BRANCH_ISOLATION_VIOLATION', 'Cannot finalize manifest belonging to another branch.');
   }
 
@@ -39,57 +39,14 @@ async function handlePOST(
   const now = new Date().toISOString();
   const items = db.manifest_items.filter(mi => mi.manifest_id === manifest.manifest_id);
 
-  let missingCount = 0;
-  let damagedCount = 0;
-  let verifiedCount = 0;
-
-  for (const item of items) {
-    if (item.verification_status === 'PENDING') {
-      item.verification_status = 'FLAGGED_MISSING';
-      missingCount += 1;
-
-      const parcel = db.parcels.find(p => p.parcel_id === item.parcel_id);
-      if (parcel) {
-        const prevStatus = parcel.current_parcel_status;
-        const prevHolder = parcel.current_custody_holder_id;
-        parcel.current_parcel_status = 'MISSING';
-        parcel.current_custody_holder_type = 'IN_TRANSIT_INVESTIGATION';
-        parcel.current_custody_holder_id = `MISSING_ON_${manifest.manifest_number}`;
-        parcel.updated_at = now;
-
-        db.discrepancy_records.push({
-          discrepancy_id: uuidv4(),
-          parcel_id: parcel.parcel_id,
-          manifest_id: manifest.manifest_id,
-          reporting_branch_id: activeBranchId,
-          reporting_user_id: auth.userId,
-          discrepancy_type: 'MISSING_FROM_MANIFEST',
-          narrative_notes: `Parcel ${parcel.tracking_reference} was manifested on ${manifest.manifest_number} but was not scanned during inbound verification.`,
-          discrepancy_status: 'OPEN_INVESTIGATION',
-          created_at: now
-        });
-
-        logCustodyEvent({
-          parcel_id: parcel.parcel_id,
-          previous_status: prevStatus,
-          new_status: 'MISSING',
-          transition_rule_id: 'TRN-011',
-          previous_custody_holder: prevHolder,
-          new_custody_holder: parcel.current_custody_holder_id,
-          branch_id: activeBranchId,
-          acting_user_id: auth.userId,
-          acting_role: auth.role,
-          related_entity_id: manifest.manifest_id
-        });
-      }
-    } else if (item.verification_status === 'FLAGGED_DAMAGED') {
-      damagedCount += 1;
-    } else {
-      verifiedCount += 1;
-    }
+  if (items.some(item => item.verification_status === 'PENDING')) {
+    return jsonError(409, 'UNACCOUNTED_PARCELS', 'Scan each expected parcel or record its exception before closing receiving.');
   }
-
-  manifest.manifest_status = missingCount > 0 || damagedCount > 0 ? 'DISCREPANT' : 'CLOSED_VERIFIED';
+  const missingCount = items.filter(item => item.verification_status === 'FLAGGED_MISSING').length;
+  const damagedCount = items.filter(item => item.verification_status === 'FLAGGED_DAMAGED').length;
+  const verifiedCount = items.filter(item => item.verification_status === 'VERIFIED_PRESENT').length;
+  const openExceptions = db.discrepancy_records.some(row => row.manifest_id === manifest.manifest_id && row.discrepancy_status === 'OPEN_INVESTIGATION');
+  manifest.manifest_status = openExceptions || verifiedCount !== items.length ? 'DISCREPANT' : 'CLOSED_VERIFIED';
   manifest.closed_at = now;
   manifest.updated_at = now;
 

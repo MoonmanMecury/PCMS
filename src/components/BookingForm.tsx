@@ -5,7 +5,7 @@ import { User, Parcel, PaymentMethod } from '@/types';
 import { BRANCHES } from '@/lib/constants';
 import { calculateDimensions, calculatePricing } from '@/lib/tariff-calculator';
 import { getStoredParcels, saveStoredParcels } from '@/lib/storage';
-import { playSuccessChime, playErrorBuzzer } from '@/lib/audio-feedback';
+import { prepareAudioFeedback, playSuccessChime, playErrorBuzzer } from '@/lib/audio-feedback';
 import { PackagePlus, Calculator, Printer, CheckCircle2, MapPin, User as UserIcon, Phone, CreditCard, Smartphone, Banknote, AlertTriangle } from 'lucide-react';
 import { Card, CardHeader, CardContent, CardFooter } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -84,6 +84,7 @@ export const BookingForm: React.FC<BookingFormProps> = ({ currentUser, token, on
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    prepareAudioFeedback();
     setErrorMessage(null);
 
     // Validation
@@ -178,8 +179,10 @@ export const BookingForm: React.FC<BookingFormProps> = ({ currentUser, token, on
       };
 
       // Persist to store
-      const currentParcels = getStoredParcels();
-      saveStoredParcels([newParcel, ...currentParcels.filter(p => p.id !== newParcel.id)]);
+      if (!currentUser.tenantId) {
+        const currentParcels = getStoredParcels();
+        saveStoredParcels([newParcel, ...currentParcels.filter(p => p.id !== newParcel.id)]);
+      }
       if (sendWhatsApp) await deliver(paid.receipt_key);
       setSendWhatsApp(false);
       draft.current = {fingerprint:'',key:''};
@@ -247,7 +250,7 @@ export const BookingForm: React.FC<BookingFormProps> = ({ currentUser, token, on
               />
             </div>
             <div>
-              <label className="block text-[11px] font-bold text-text-secondary uppercase tracking-wider mb-1">
+              <label className="block text-xs font-semibold text-text-secondary mb-1">
                 Destination Branch *
               </label>
               <select
@@ -271,7 +274,7 @@ export const BookingForm: React.FC<BookingFormProps> = ({ currentUser, token, on
           <Card variant="filled" padding="md" className="space-y-4">
             <div className="flex items-center gap-2">
               <UserIcon className="w-4 h-4 text-brand-primary" />
-              <h3 className="text-xs font-bold uppercase text-text-secondary tracking-wider">Sender Information</h3>
+              <h3 className="text-xs font-semibold text-text-secondary">Sender Information</h3>
             </div>
 
             <Input
@@ -298,7 +301,7 @@ export const BookingForm: React.FC<BookingFormProps> = ({ currentUser, token, on
           <Card variant="filled" padding="md" className="space-y-4">
             <div className="flex items-center gap-2">
               <UserIcon className="w-4 h-4 text-brand-primary" />
-              <h3 className="text-xs font-bold uppercase text-brand-primary tracking-wider">Collector details</h3>
+              <h3 className="text-xs font-semibold text-brand-primary">Collector details</h3>
             </div>
 
             <Input
@@ -329,7 +332,7 @@ export const BookingForm: React.FC<BookingFormProps> = ({ currentUser, token, on
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             {/* Item details */}
             <div className="space-y-4">
-              <h3 className="text-xs font-bold uppercase text-text-secondary tracking-wider flex items-center gap-2">
+              <h3 className="text-xs font-semibold text-text-secondary flex items-center gap-2">
                 <Banknote className="w-4 h-4 text-brand-primary" />
                 <span>Cargo Description</span>
               </h3>
@@ -385,7 +388,7 @@ export const BookingForm: React.FC<BookingFormProps> = ({ currentUser, token, on
 
             {/* Physical Measurements & Live Rating */}
             <div className="space-y-4">
-              <h3 className="text-xs font-bold uppercase text-brand-primary tracking-wider flex items-center gap-2">
+              <h3 className="text-xs font-semibold text-brand-primary flex items-center gap-2">
                 <Calculator className="w-4 h-4" />
                 <span>Dimensions &amp; Weight Rating</span>
               </h3>
@@ -433,7 +436,7 @@ export const BookingForm: React.FC<BookingFormProps> = ({ currentUser, token, on
                   <span className="font-mono text-text-secondary text-lg">{dimensions.volumetricWeightKg} kg</span>
                 </div>
                 <div className="text-center md:text-right flex-1">
-                  <span className="text-[10px] text-brand-primary font-bold block uppercase tracking-wider">Chargeable Weight</span>
+                  <span className="text-xs text-brand-primary font-semibold block">Chargeable Weight</span>
                   <span className="font-mono text-2xl font-black text-brand-primary">{dimensions.chargeableWeightKg} kg</span>
                 </div>
               </div>
@@ -443,7 +446,7 @@ export const BookingForm: React.FC<BookingFormProps> = ({ currentUser, token, on
 
         {/* Payment & Settlement Card (FR-FIN-001) */}
         <Card variant="outlined" padding="md" className="space-y-4">
-          <h3 className="text-xs font-bold uppercase text-text-secondary tracking-wider flex items-center gap-2">
+          <h3 className="text-xs font-semibold text-text-secondary flex items-center gap-2">
             <CreditCard className="w-4 h-4 text-brand-primary" />
             <span>Counter Payment Recording</span>
           </h3>
@@ -500,7 +503,7 @@ export const BookingForm: React.FC<BookingFormProps> = ({ currentUser, token, on
               </div>
 
               <div className="text-right md:text-left">
-                <span className="text-[10px] text-text-muted uppercase tracking-widest block">Total Payable</span>
+                <span className="text-xs text-text-muted block">Total Payable</span>
                 <span className="text-2xl font-black text-brand-primary font-mono">ZMW {pricing.totalPayableZmw.toFixed(2)}</span>
               </div>
             </div>

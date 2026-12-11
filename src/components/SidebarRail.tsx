@@ -25,6 +25,8 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   X,
+  ChevronRight,
+  DollarSign,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -74,6 +76,7 @@ export const railNavItems: RailNavItem[] = [
   { isSection: true, sectionLabel: 'Finance' },
   { id: 'payments', label: 'Payments & Receipts', icon: CreditCard, allowedRoles: ['COUNTER_CLERK', 'BRANCH_MGR', 'HO_ADMIN', 'SYS_ADMIN'] },
   { id: 'reconciliation', label: 'Cashier Reconciliation', icon: ReceiptText, allowedRoles: ['COUNTER_CLERK', 'BRANCH_MGR', 'HO_ADMIN', 'SYS_ADMIN'] },
+  { id: 'billing', label: 'Billing & Invoices', icon: DollarSign, badgeKey: 'collection', allowedRoles: ['BRANCH_MGR', 'HO_ADMIN', 'SYS_ADMIN'] },
   { id: 'tariffs', label: 'Tariff Matrix', icon: FileSpreadsheet },
   { isSection: true, sectionLabel: 'Management' },
   { id: 'branches', label: 'Branches', icon: Building2 },
@@ -158,6 +161,10 @@ export const SidebarRail: React.FC<SidebarRailProps> = ({
   badgeCounts,
 }) => {
   const [collapsed, setCollapsed] = useState<boolean>(false);
+  const [closedGroups, setClosedGroups] = useState<string[]>([]);
+  function toggleGroup(name: string) {
+    setClosedGroups(groups => groups.includes(name) ? groups.filter(group => group !== name) : [...groups, name]);
+  }
   const mobileMenu = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const dialog = mobileMenu.current;
@@ -244,25 +251,33 @@ export const SidebarRail: React.FC<SidebarRailProps> = ({
   return (
     <>
       <dialog ref={mobileMenu} aria-labelledby="mobile-sections-title" onClose={onMobileClose} className="pcms-mobile-menu">
-        <div className="flex items-center justify-between border-b border-border-primary pb-3">
-          <h2 id="mobile-sections-title" className="font-semibold">Workspace navigation</h2>
+        <div className="flex items-center justify-between border-b border-border-primary pl-2">
+          <h2 id="mobile-sections-title" className="text-sm font-semibold">Workspace navigation</h2>
           <button type="button" aria-label="Close navigation menu"
             className="grid size-11 place-items-center rounded-lg text-brand-primary hover:bg-bg-tertiary"
             onClick={onMobileClose}>
-            <X size={20} aria-hidden="true" />
+            <X size={18} aria-hidden="true" />
           </button>
         </div>
         <nav aria-label="All workspace sections">
           {NAV_GROUPS.map(group => {
             const items = group.items.filter(isLinkItem).filter(item => canRoleAccessView(currentUser.role, item.id));
-            return items.length > 0 && <section key={group.name} className="mt-4">
-              <h3 className="px-3 pb-1 text-xs font-semibold text-text-secondary">{group.name}</h3>
+            const overview = group.name === 'Overview';
+            const open = overview || !closedGroups.includes(group.name);
+            const id = 'mobile-group-' + group.name.toLowerCase();
+            return items.length > 0 && <section key={group.name} className="mt-1">
+              {!overview && <button type="button" aria-expanded={open} aria-controls={id}
+                onClick={() => toggleGroup(group.name)} className="nav-group-toggle flex min-h-11 w-full items-center justify-between rounded-lg px-2.5 text-left text-sm font-semibold text-text-secondary hover:bg-bg-tertiary">
+                {group.name}<ChevronRight size={15} aria-hidden="true" />
+              </button>}
+              <div id={id} hidden={!open} className="nav-group-items">
               {items.map(({id, label, icon: Icon}) => <button key={id} type="button"
                 aria-current={activeView === id ? 'page' : undefined}
-                className="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-left text-sm aria-[current=page]:bg-brand-primary-light aria-[current=page]:text-brand-primary"
+                className="flex min-h-11 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-sm aria-[current=page]:bg-brand-primary-light aria-[current=page]:text-brand-primary"
                 onClick={() => { onSelectView(id); onMobileClose(); }}>
                 <Icon size={17} aria-hidden="true" />{label}
               </button>)}
+              </div>
             </section>;
           })}
         </nav>
@@ -317,15 +332,20 @@ export const SidebarRail: React.FC<SidebarRailProps> = ({
               .filter(isLinkItem)
               .filter(item => !item.allowedRoles || item.allowedRoles.includes(currentUser.role));
             if (visible.length === 0) return null;
+            const overview = group.name === 'Overview';
+            const open = overview || collapsed || !closedGroups.includes(group.name);
+            const id = 'rail-group-' + group.name.toLowerCase();
 
             return (
               <React.Fragment key={group.name}>
-                {group.name !== 'Overview' && (
-                  <div className="rail-section" role="presentation">
-                    <span className="rail-section-label">{group.name}</span>
-                  </div>
+                {!overview && (collapsed ? <div className="rail-section" aria-hidden="true" /> :
+                  <button type="button" className="rail-group-toggle nav-group-toggle"
+                    aria-expanded={open} aria-controls={id} onClick={() => toggleGroup(group.name)}>
+                    <span>{group.name}</span><ChevronRight size={14} aria-hidden="true" />
+                  </button>
                 )}
 
+                <div id={id} hidden={!open} className="nav-group-items rail-group-items">
                 {visible.map(item => {
                   const isActive = activeView === item.id;
                   const count = item.badgeKey ? badgeCounts[item.badgeKey] : 0;
@@ -355,6 +375,7 @@ export const SidebarRail: React.FC<SidebarRailProps> = ({
                     </button>
                   );
                 })}
+                </div>
               </React.Fragment>
             );
           })}

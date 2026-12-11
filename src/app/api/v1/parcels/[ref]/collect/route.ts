@@ -1,4 +1,4 @@
-import { databaseRoute } from '@/lib/server/db';
+import { databaseRoute, recordCollectedParcelCharge } from '@/lib/server/db';
 import { NextRequest } from 'next/server';
 import { v4 as uuidv4 } from 'uuid';
 import { authenticateRequest, verifyOtpHash } from '@/lib/server/auth';
@@ -18,6 +18,8 @@ const MAX_OTP_ATTEMPTS = 5;
 
 interface CollectPayload {
   otp_code?: string;
+  collector_name?: string;
+  collector_phone?: string;
   is_proxy_collection?: boolean;
   recipient_id_type?: IdDocumentType;
   recipient_id_number?: string;
@@ -53,7 +55,8 @@ async function handlePOST(
     return jsonError(404, 'PARCEL_NOT_FOUND', `Parcel '${lookup}' not found.`);
   }
 
-  if (!canAccessParcel(parcel, activeBranchId, auth.role)) {
+  if (!canAccessParcel(parcel, activeBranchId, auth.role) ||
+    (parcel.current_custody_branch_id !== activeBranchId || parcel.destination_branch_id !== activeBranchId)) {
     return jsonError(403, 'BRANCH_ISOLATION_VIOLATION', 'Parcel belongs to another branch.');
   }
 
@@ -70,15 +73,32 @@ async function handlePOST(
     return jsonError(400, 'INVALID_OTP_FORMAT', 'A 6-digit numeric otp_code is required.');
   }
 
-  // Validate ID details before verification
-  const collectorName = isProxy ? body.proxy_details?.full_name?.trim() : parcel.recipient_name;
-  const collectorPhone = isProxy ? body.proxy_details?.phone?.trim() : parcel.recipient_phone;
-  const collectorIdType = isProxy ? body.proxy_details?.id_type : body.recipient_id_type || 'NRC';
-  const collectorIdNumber = isProxy
+  // Collect basic contact details for business accounts before verifying the OTP.
+  const business = Boolean(parcel.tenant_id);
+  const collectorName = business && typeof body.collector_name === 'string' ? body.collector_name.trim().slice(0, 100) : isProxy ? body.proxy_details?.full_name?.trim() : parcel.recipient_name;
+  const collectorPhone = business && typeof body.collector_phone === 'string' ? body.collector_phone.trim() : isProxy ? body.proxy_details?.phone?.trim() : parcel.recipient_phone;
+  const collectorIdType = business ? undefined : isProxy ? body.proxy_details?.id_type : body.recipient_id_type || 'NRC';
+  const collectorIdNumber = business ? undefined : isProxy
     ? body.proxy_details?.id_number?.trim()
     : body.recipient_id_number?.trim();
 
-  if (isProxy && (!collectorName || !collectorPhone || !collectorIdType || !collectorIdNumber)) {
+  if (business && (!collectorName || !collectorPhone || !/^\+?[\d ()-]{7,20}$/.test(collectorPhone))) {
+    return jsonError(400, 'INVALID_COLLECTOR_CONTACT', 'Enter the collector name and phone number.');
+  }
+
+  if (isProxy && auth.role !== 'BRANCH_MGR' && auth.role !== 'SYS_ADMIN') {
+    return jsonError(403, 'PROXY_AUTHORIZATION_REQUIRED', 'A branch manager must authorize proxy handover.');
+  }
+  if (business && !isProxy) {
+    const normalizePhone = (value: string) => value.replace(/[^0-9]/g, '').replace(/^0/, '260');
+    const normalizeName = (value: string) => value.trim().replace(/\s+/g, ' ').toLowerCase();
+    if (normalizeName(collectorName!) !== normalizeName(parcel.recipient_name) ||
+      normalizePhone(collectorPhone!) !== normalizePhone(parcel.recipient_phone)) {
+      return jsonError(422, 'RECIPIENT_MISMATCH', 'Confirm the registered recipient or request an authorized proxy handover.');
+    }
+  }
+
+  if (!business && isProxy && (!collectorName || !collectorPhone || !collectorIdType || !collectorIdNumber)) {
     return jsonError(
       400,
       'MISSING_PROXY_DETAILS',
@@ -86,7 +106,7 @@ async function handlePOST(
     );
   }
 
-  if (!isProxy && !collectorIdNumber) {
+  if (!business && !isProxy && !collectorIdNumber) {
     return jsonError(400, 'MISSING_ID_NUMBER', 'recipient_id_number is required for collection.');
   }
 
@@ -157,6 +177,7 @@ async function handlePOST(
   const newHolderType = isProxy ? 'RELEASED_PROXY' : 'RELEASED_CUSTOMER';
 
   parcel.current_parcel_status = 'COLLECTED';
+  recordCollectedParcelCharge(parcel, now);
   parcel.current_custody_holder_type = newHolderType;
   parcel.current_custody_holder_id = collectorName!;
   parcel.is_proxy_collection = isProxy;
@@ -172,8 +193,8 @@ async function handlePOST(
     is_proxy_collection: isProxy,
     is_manager_override: false,
     collector_full_name: collectorName!,
-    collector_id_type: collectorIdType || 'NRC',
-    collector_id_number: collectorIdNumber!,
+    collector_id_type: collectorIdType,
+    collector_id_number: collectorIdNumber,
     collector_phone: collectorPhone!,
     relationship_to_recipient: isProxy
       ? body.proxy_details?.relationship_to_recipient || 'OTHER'

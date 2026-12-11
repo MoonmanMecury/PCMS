@@ -20,7 +20,7 @@ export const OfflineBanner: React.FC = () => {
   return (
     <div className="bg-red-600 text-white px-4 py-2 text-xs font-semibold flex items-center justify-between sticky top-0 z-50 shadow-md">
       <div className="flex items-center gap-2">
-        <WifiOff className="w-4 h-4 animate-pulse" />
+        <WifiOff className="w-4 h-4" />
         <span>NETWORK CONNECTION LOST — SYSTEM OFFLINE. Digital custody and payment transactions are strictly disabled (DEC-007).</span>
       </div>
       <div className="flex items-center gap-1.5 bg-red-800/80 px-2 py-0.5 rounded text-[11px]">

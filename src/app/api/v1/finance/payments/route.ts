@@ -200,7 +200,7 @@ async function handlePOST(req: NextRequest) {
 
   queueNotification({
     parcel_id: parcel.parcel_id,
-    event_type: 'BOOKING_CONFIRMATION',
+    event_type: 'PAYMENT_CONFIRMATION',
     recipient_phone: parcel.sender_phone,
     raw_message: `Platinum Courier: Payment received for ${parcel.tracking_reference} (Receipt ${receiptNumber}, ZMW ${parcel.total_amount_zmw.toFixed(2)}). Parcel staged for dispatch.`
   });

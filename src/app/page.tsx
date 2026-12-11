@@ -2,17 +2,18 @@
 
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { User, Parcel, Manifest, NavView } from '@/types';
-import { parcelFromApi } from '@/lib/parcel-api';
 import { StaffLogin } from '@/components/StaffLogin';
-import { getStoredParcels, getStoredManifests, saveStoredParcels, saveStoredManifests } from '@/lib/storage';
+import { DispatchWorkspace } from '@/components/views/DispatchWorkspace';
+import { TenantOperations } from '@/components/views/TenantOperations';
+import { manifestFromApi, parcelFromApi } from '@/lib/parcel-api';
+import type { DbParcel } from '@/lib/server/db';
+import { WorkflowGuide, type WorkflowUpdate } from '@/components/WorkflowGuide';
+import { saveStoredParcels } from '@/lib/storage';
 import { Header, HeaderNotification } from '@/components/Header';
 import { OfflineBanner } from '@/components/OfflineBanner';
 import { SidebarRail, canRoleAccessView, NAV_ITEMS, getViewGroup } from '@/components/SidebarRail';
 import { BookingForm } from '@/components/BookingForm';
-import { ManifestManager } from '@/components/ManifestManager';
 import { ManifestPrinter } from '@/components/ManifestPrinter';
-import { ReceivingManager } from '@/components/ReceivingManager';
-import { CollectionVerifier } from '@/components/CollectionVerifier';
 import { CollectionReceipt } from '@/components/CollectionReceipt';
 import { CashierReconciliation } from '@/components/CashierReconciliation';
 import { ParcelRoster } from '@/components/ParcelRoster';
@@ -25,6 +26,8 @@ import { BranchesView } from '@/components/views/BranchesView';
 import { PaymentsTransactionsView } from '@/components/views/PaymentsTransactionsView';
 import { ReportsView } from '@/components/views/ReportsView';
 import { SettingsView } from '@/components/views/SettingsView';
+import { JourneysView } from '@/components/views/JourneysView';
+import { BillingView } from '@/components/views/BillingView';
 import {
   EmployeesView,
   VehiclesDriversView,
@@ -35,7 +38,7 @@ import { createCommandPaletteItems, CommandPalette } from '@/components/ui/Comma
 import { useToast } from '@/components/ui/Toast';
 
 export default function Home() {
-  return <StaffLogin>{(user, token, signOut) => <Workspace key={user.id} currentUser={user} token={token} signOut={signOut} />}</StaffLogin>;
+  return <StaffLogin>{(user, token, signOut) => user.role === 'DRIVER' ? <JourneysView key={user.id} user={user} token={token} signOut={signOut} /> : <Workspace key={user.id} currentUser={user} token={token} signOut={signOut} />}</StaffLogin>;
 }
 
 function Workspace({ currentUser, token, signOut }: { currentUser: User; token: string; signOut: () => void }) {
@@ -43,6 +46,16 @@ function Workspace({ currentUser, token, signOut }: { currentUser: User; token: 
     try { return localStorage.getItem('pcms-workspace-theme') === 'dark'; }
     catch { return false; }
   });
+  const [showWorkflowGuide, setShowWorkflowGuide] = useState(() => {
+    try { return localStorage.getItem('pcms-workflow-guidance') !== 'off'; }
+    catch { return true; }
+  });
+
+  function changeWorkflowGuidance(enabled: boolean) {
+    setShowWorkflowGuide(enabled);
+    try { localStorage.setItem('pcms-workflow-guidance', enabled ? 'on' : 'off'); }
+    catch { /* The current session can still change the setting. */ }
+  }
 
   function toggleTheme() {
     const next = !darkMode;
@@ -54,48 +67,47 @@ function Workspace({ currentUser, token, signOut }: { currentUser: User; token: 
   const [activeBranchId, setActiveBranchId] = useState(
     currentUser.role === 'SYS_ADMIN' || currentUser.role === 'HO_ADMIN' ? 'ALL' : currentUser.homeBranchId
   );
-  const [parcels, setParcels] = useState(getStoredParcels);
-  const [manifests, setManifests] = useState(getStoredManifests);
+  const [parcels, setParcels] = useState<Parcel[]>([]);
+  const [manifests, setManifests] = useState<Manifest[]>([]);
+  const [parcelRefresh, refreshParcels] = useState(0);
+  const [parcelLoadError, setParcelLoadError] = useState(false);
+
+  useEffect(() => {
+
+    const controller = new AbortController();
+    async function load() {
+      try {
+        const response = await fetch('/api/v1/parcels', { headers: { Authorization: 'Bearer ' + token },
+          cache: 'no-store', signal: controller.signal });
+        if (!response.ok) throw new Error('Could not load parcels');
+        const { data }: { data: DbParcel[] } = await response.json();
+        const manifestsResponse = await fetch('/api/v1/manifests', { headers: { Authorization: 'Bearer ' + token },
+          cache: 'no-store', signal: controller.signal });
+        if (!manifestsResponse.ok) throw new Error('Could not refresh manifests.');
+        const manifestList = await manifestsResponse.json();
+        if (!controller.signal.aborted) {
+          setManifests(manifestList.data.map(manifestFromApi));
+          setParcels(data.map(parcelFromApi));
+          setParcelLoadError(false);
+        }
+      } catch {
+        if (!controller.signal.aborted) setParcelLoadError(true);
+      }
+    }
+    void load();
+    return () => controller.abort();
+  }, [currentUser.tenantId, parcelRefresh, token]);
 
   // Print modals
   const [selectedParcelForPrint, setSelectedParcelForPrint] = useState<Parcel | null>(null);
   const [selectedManifestForPrint, setSelectedManifestForPrint] = useState<Manifest | null>(null);
-  const [receiptReference, setReceiptReference] = useState<string | null>(null);
-  const [serverParcels, setServerParcels] = useState<Parcel[]>([]);
-  const [collectionRefresh, setCollectionRefresh] = useState(0);
-  const [collectionLoadError, setCollectionLoadError] = useState(false);
+  const [collectionReceiptReference, setCollectionReceiptReference] = useState<string | null>(null);
 
   // Navigation & shell state
   const [activeView, setActiveView] = useState<NavView>('dashboard');
+  const [workflowUpdate, setWorkflowUpdate] = useState<WorkflowUpdate | null>(null);
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
-
-  useEffect(() => {
-    if (activeView !== 'collection' && activeView !== 'roster') return;
-    const controller = new AbortController();
-    async function loadParcels() {
-      try {
-        const response = await fetch('/api/v1/parcels', {
-          headers: { Authorization: 'Bearer ' + token },
-          cache: 'no-store',
-          signal: controller.signal,
-        });
-        if (!response.ok) throw new Error('Unable to load parcels');
-        const { data } = await response.json();
-        setServerParcels(data.map(parcelFromApi));
-        setCollectionLoadError(false);
-      } catch {
-        if (!controller.signal.aborted) setCollectionLoadError(true);
-      }
-    }
-    void loadParcels();
-    return () => controller.abort();
-  }, [activeView, collectionRefresh, token]);
-
-  const inventoryParcels = useMemo(() => {
-    const saved = new Set(serverParcels.map(parcel => parcel.id));
-    return [...serverParcels, ...parcels.filter(parcel => !saved.has(parcel.id))];
-  }, [serverParcels, parcels]);
 
   const { showSuccess, showInfo } = useToast();
 
@@ -106,11 +118,12 @@ function Workspace({ currentUser, token, signOut }: { currentUser: User; token: 
         return;
       }
       setActiveView(view);
+      if (view !== activeView) setWorkflowUpdate(null);
       if (typeof window !== 'undefined') {
         window.location.hash = `#/${view}`;
       }
     },
-    [currentUser.role, showInfo]
+    [activeView, currentUser.role, showInfo]
   );
 
   // Command palette items
@@ -144,6 +157,8 @@ function Workspace({ currentUser, token, signOut }: { currentUser: User; token: 
     (newParcel: Parcel) => {
       setParcels(prev => [newParcel, ...prev]);
       setSelectedParcelForPrint(newParcel);
+      setWorkflowUpdate({ view: 'booking', next: 'manifests', action: 'Open dispatch',
+        message: `${newParcel.trackingReference} is paid and ready for dispatch. Attach the waybill before handing the parcel to dispatch.` });
       showSuccess('Parcel Registered', `${newParcel.trackingReference} created and waybill queued for print.`);
     },
     [showSuccess]
@@ -152,12 +167,17 @@ function Workspace({ currentUser, token, signOut }: { currentUser: User; token: 
   const handleParcelsUpdate = useCallback((updated: Parcel[]) => {
     setParcels(updated);
     saveStoredParcels(updated);
-  }, []);
-
-  const handleManifestsUpdate = useCallback((updated: Manifest[]) => {
-    setManifests(updated);
-    saveStoredManifests(updated);
-  }, []);
+    const status = activeView === 'receiving' ? 'AWAITING_COLLECTION' : activeView === 'collection' ? 'COLLECTED' : null;
+    const changed = status && updated.find(parcel => parcel.currentStatus === status &&
+      parcels.some(previous => previous.id === parcel.id && previous.currentStatus !== status));
+    if (changed) {
+      setWorkflowUpdate(activeView === 'receiving'
+        ? { view: 'receiving', next: 'collection', action: 'Open collections',
+            message: `${changed.trackingReference} is ready for collection. Finish any remaining parcels on this manifest before moving on.` }
+        : { view: 'collection', next: 'roster', action: 'Open inventory',
+            message: `${changed.trackingReference} was collected. Give the collector the receipt or stay here to process another pickup.` });
+    }
+  }, [activeView, parcels]);
 
   // Keyboard shortcuts
   useEffect(() => {
@@ -308,6 +328,29 @@ function Workspace({ currentUser, token, signOut }: { currentUser: User; token: 
             </div>
           )}
           <div key={activeView} className="workspace-view min-w-0">
+          {showWorkflowGuide && <WorkflowGuide view={activeView} role={currentUser.role} update={workflowUpdate} onNavigate={navigateTo} />}
+          {parcelLoadError && <p role="alert" className="mb-3 text-sm text-error">Could not refresh parcels.{' '}
+            <button type="button" className="underline" onClick={() => refreshParcels(value => value + 1)}>Retry</button></p>}
+          {activeView === 'manifests' && <DispatchWorkspace key={activeBranchId} token={token}
+            branchId={activeBranchId === 'ALL' ? currentUser.homeBranchId : activeBranchId || currentUser.homeBranchId}
+            onPrint={ref => setSelectedManifestForPrint(manifests.find(m => m.manifestNumber === ref) ?? null)}
+            onChange={() => refreshParcels(value => value + 1)} />}
+          {(activeView === 'receiving' || activeView === 'collection') && (
+            <TenantOperations key={activeView} stage={activeView} token={token} legacyIdentity={!currentUser.tenantId}
+              branchId={activeBranchId === 'ALL' ? currentUser.homeBranchId : activeBranchId || currentUser.homeBranchId}
+              manager={currentUser.role === 'BRANCH_MGR' || currentUser.role === 'SYS_ADMIN'}
+              onPrintManifest={ref => setSelectedManifestForPrint(manifests.find(m => m.manifestNumber === ref) ?? null)}
+              onPrintReceipt={setCollectionReceiptReference}
+              onComplete={(operation, reference) => {
+                refreshParcels(value => value + 1);
+                if (operation === 'Dispatch manifest') setWorkflowUpdate({ view: 'manifests', next: 'receiving',
+                  action: 'Open receiving', message: reference + ' is dispatched. The destination branch can now record its arrival.' });
+                if (operation === 'Assign storage') setWorkflowUpdate({ view: 'receiving', next: 'collection',
+                  action: 'Open collections', message: reference + ' is ready for pickup.' });
+                if (activeView === 'collection') setWorkflowUpdate({ view: 'collection', next: 'roster',
+                  action: 'Open inventory', message: reference + ' was released.' });
+              }} />
+          )}
           {activeView === 'dashboard' && (
             <DashboardView
               parcels={parcels}
@@ -331,40 +374,9 @@ function Workspace({ currentUser, token, signOut }: { currentUser: User; token: 
             />
           )}
 
-          {activeView === 'manifests' && (
-            <ManifestManager
-              currentUser={currentUser}
-              parcels={parcels}
-              manifests={manifests}
-              onParcelsUpdate={handleParcelsUpdate}
-              onManifestsUpdate={handleManifestsUpdate}
-              onPrintManifest={setSelectedManifestForPrint}
-            />
-          )}
-
-          {activeView === 'receiving' && (
-            <ReceivingManager
-              currentUser={currentUser}
-              parcels={parcels}
-              manifests={manifests}
-              onParcelsUpdate={handleParcelsUpdate}
-              onManifestsUpdate={handleManifestsUpdate}
-            />
-          )}
-
-          {activeView === 'collection' && (
-            <CollectionVerifier
-              currentUser={currentUser}
-              token={token}
-              parcels={serverParcels}
-              onPrintCollectionReceipt={reference => {
-                setCollectionRefresh(value => value + 1);
-                setReceiptReference(reference);
-              }}
-            />
-          )}
-
-          {activeView === 'exceptions' && (
+          {currentUser.tenantId && (activeView === 'exceptions' || activeView === 'reconciliation') &&
+            <p className="text-sm text-text-secondary">This operation is currently available through the authenticated PCMS API.</p>}
+          {activeView === 'exceptions' && !currentUser.tenantId && (
             <ExceptionsReturnsView
               parcels={parcels}
               currentUser={currentUser}
@@ -372,20 +384,13 @@ function Workspace({ currentUser, token, signOut }: { currentUser: User; token: 
             />
           )}
 
-          {collectionLoadError && (activeView === 'collection' || activeView === 'roster') && (
-            <p role="alert">Could not load saved parcels. Reload the page to retry.</p>
-          )}
-
           {activeView === 'roster' && (
             <ParcelRoster
               onRegister={canRoleAccessView(currentUser.role, 'booking') ? () => navigateTo('booking') : undefined}
-              parcels={inventoryParcels}
+              parcels={parcels}
               currentUser={currentUser}
               onSelectParcel={setSelectedParcelForPrint}
-              onPrintReceipt={reference => {
-                if (serverParcels.some(parcel => parcel.trackingReference === reference)) setReceiptReference(reference);
-                else showInfo('Receipt unavailable', 'This parcel has no saved handover record.');
-              }}
+              onPrintReceipt={setCollectionReceiptReference}
             />
           )}
 
@@ -397,8 +402,12 @@ function Workspace({ currentUser, token, signOut }: { currentUser: User; token: 
             />
           )}
 
-          {activeView === 'reconciliation' && (
+          {activeView === 'reconciliation' && !currentUser.tenantId && (
             <CashierReconciliation currentUser={currentUser} parcels={parcels} />
+          )}
+
+          {activeView === 'billing' && (
+            <BillingView token={token} />
           )}
 
           {activeView === 'tariffs' && <TariffsView />}
@@ -407,10 +416,13 @@ function Workspace({ currentUser, token, signOut }: { currentUser: User; token: 
             <BranchesView parcels={parcels} currentUser={currentUser} />
           )}
 
-          {activeView === 'employees' && <EmployeesView currentUser={currentUser} />}
+          {activeView === 'employees' && <EmployeesView token={token} />}
 
           {activeView === 'vehicles' && (
-            <VehiclesDriversView manifests={manifests} currentUser={currentUser} />
+            <div className="space-y-4">
+              <JourneysView user={currentUser} token={token} branch={activeBranchId} />
+              <VehiclesDriversView manifests={manifests} currentUser={currentUser} />
+            </div>
           )}
 
           {activeView === 'reports' && (
@@ -420,7 +432,13 @@ function Workspace({ currentUser, token, signOut }: { currentUser: User; token: 
           {activeView === 'audit' && <AuditLogsView token={token} />}
 
           {activeView === 'settings' && (
-            <SettingsView />
+            <SettingsView directoryToken={
+              ((currentUser.id === 'u-admin' && currentUser.role === 'SYS_ADMIN' && !currentUser.tenantId) ||
+                (currentUser.role === 'HO_ADMIN' && currentUser.tenantId)) ? token : undefined
+            } billingToken={
+              ((currentUser.tenantId && ['BRANCH_MGR', 'HO_ADMIN', 'SYS_ADMIN'].includes(currentUser.role)) ||
+                (!currentUser.tenantId && currentUser.id === 'u-admin' && currentUser.role === 'SYS_ADMIN')) ? token : undefined
+            } workflowGuidance={showWorkflowGuide} onWorkflowGuidanceChange={changeWorkflowGuidance} />
           )}
 
           {activeView === 'profile' && (
@@ -435,7 +453,7 @@ function Workspace({ currentUser, token, signOut }: { currentUser: User; token: 
       </div>
 
       {selectedParcelForPrint && (
-        <WaybillPrinter parcel={selectedParcelForPrint} onClose={() => setSelectedParcelForPrint(null)} />
+        <WaybillPrinter key={selectedParcelForPrint.id} token={token} parcel={selectedParcelForPrint} onClose={() => setSelectedParcelForPrint(null)} />
       )}
 
       {selectedManifestForPrint && (
@@ -446,12 +464,12 @@ function Workspace({ currentUser, token, signOut }: { currentUser: User; token: 
         />
       )}
 
-      {receiptReference && (
+      {collectionReceiptReference && (
         <CollectionReceipt
-          key={receiptReference}
-          reference={receiptReference}
+          key={collectionReceiptReference}
+          reference={collectionReceiptReference}
           token={token}
-          onClose={() => setReceiptReference(null)}
+          onClose={() => setCollectionReceiptReference(null)}
         />
       )}
     </div>

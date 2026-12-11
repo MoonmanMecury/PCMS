@@ -1,4 +1,4 @@
-import { databaseRoute } from '@/lib/server/db';
+import { databaseRoute, recordCollectedParcelCharge } from '@/lib/server/db';
 import { NextRequest } from 'next/server';
 import { v4 as uuidv4 } from 'uuid';
 import { authenticateRequest, verifyPassword } from '@/lib/server/auth';
@@ -17,6 +17,8 @@ interface EmergencyReleasePayload {
   manager_password_confirmation?: string;
   recipient_id_type?: IdDocumentType;
   recipient_id_number?: string;
+  collector_name?: string;
+  collector_phone?: string;
   override_justification?: string;
 }
 
@@ -46,10 +48,6 @@ async function handlePOST(
     return jsonError(401, 'MANAGER_REAUTH_FAILED', 'Manager password re-authentication failed.');
   }
 
-  if (!body.recipient_id_number?.trim()) {
-    return jsonError(400, 'MISSING_ID_NUMBER', 'recipient_id_number is required.');
-  }
-
   if (!body.override_justification || body.override_justification.trim().length < 20) {
     return jsonError(
       400,
@@ -65,7 +63,8 @@ async function handlePOST(
     return jsonError(404, 'PARCEL_NOT_FOUND', `Parcel '${lookup}' not found.`);
   }
 
-  if (!canAccessParcel(parcel, activeBranchId, auth.role)) {
+  if (!canAccessParcel(parcel, activeBranchId, auth.role) ||
+    (parcel.current_custody_branch_id !== activeBranchId || parcel.destination_branch_id !== activeBranchId)) {
     return jsonError(403, 'BRANCH_ISOLATION_VIOLATION', 'Parcel belongs to another branch.');
   }
 
@@ -76,6 +75,15 @@ async function handlePOST(
       `Parcel is in status '${parcel.current_parcel_status}' and cannot undergo emergency collection release.`
     );
   }
+
+  const business = Boolean(parcel.tenant_id);
+  const collectorName = business && typeof body.collector_name === 'string' ? body.collector_name.trim().slice(0, 100) : parcel.recipient_name;
+  const collectorPhone = business && typeof body.collector_phone === 'string' ? body.collector_phone.trim() : parcel.recipient_phone;
+  if (business && (!collectorName || !/^\+?[\d ()-]{7,20}$/.test(collectorPhone))) {
+    return jsonError(400, 'INVALID_COLLECTOR_CONTACT', 'Enter the collector name and phone number.');
+  }
+  const idNumber = !business && typeof body.recipient_id_number === 'string' ? body.recipient_id_number.trim() : undefined;
+  if (!business && !idNumber) return jsonError(400, 'MISSING_ID_NUMBER', 'recipient_id_number is required.');
 
   const now = new Date().toISOString();
   const branch = db.branches.find(b => b.branch_id === activeBranchId);
@@ -92,6 +100,7 @@ async function handlePOST(
   const prevHolder = parcel.current_custody_holder_id;
 
   parcel.current_parcel_status = 'COLLECTED';
+  recordCollectedParcelCharge(parcel, now);
   parcel.current_custody_holder_type = 'RELEASED_CUSTOMER';
   parcel.current_custody_holder_id = `${parcel.recipient_name} (OVR-001)`;
   parcel.is_manager_override_release = true;
@@ -106,10 +115,10 @@ async function handlePOST(
     branch_id: activeBranchId,
     is_proxy_collection: false,
     is_manager_override: true,
-    collector_full_name: parcel.recipient_name,
-    collector_id_type: body.recipient_id_type || 'NRC',
-    collector_id_number: body.recipient_id_number.trim(),
-    collector_phone: parcel.recipient_phone,
+    collector_full_name: collectorName,
+    collector_id_type: business ? undefined : body.recipient_id_type || 'NRC',
+    collector_id_number: idNumber,
+    collector_phone: collectorPhone,
     relationship_to_recipient: 'SELF',
     override_justification: body.override_justification.trim(),
     approved_by_manager_id: auth.userId,
@@ -142,7 +151,7 @@ async function handlePOST(
     details_jsonb: {
       release_receipt_number: releaseReceiptNo,
       recipient_id_type: body.recipient_id_type || 'NRC',
-      recipient_id_number: body.recipient_id_number.trim()
+      recipient_id_number: idNumber
     }
   });
 

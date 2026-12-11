@@ -108,6 +108,7 @@ async function handlePOST(req: NextRequest) {
       full_name: user.full_name,
       mobile_phone: user.mobile_phone,
       role: user.assigned_role,
+      tenant_id: user.tenant_id,
       home_branch_id: user.home_branch_id,
       home_branch_code: branch?.branch_code,
       home_branch_name: branch?.branch_name

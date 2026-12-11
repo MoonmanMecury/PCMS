@@ -216,7 +216,7 @@ export const ReceivingView: React.FC<ReceivingViewProps> = ({
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs text-text-secondary">
-              <thead className="bg-bg-card text-text-secondary uppercase text-[10px] font-bold border-b border-border-primary">
+              <thead className="bg-bg-card text-text-secondary text-xs font-semibold border-b border-border-primary">
                 <tr>
                   <th className="py-2.5 px-3">Tracking Reference</th>
                   <th className="py-2.5 px-3">Origin</th>

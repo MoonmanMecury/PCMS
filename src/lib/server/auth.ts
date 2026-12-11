@@ -5,6 +5,7 @@ import { SignJWT, decodeJwt, jwtVerify } from 'jose';
 import crypto from 'crypto';
 import { NextRequest } from 'next/server';
 import { db, DbUser, UserRole } from './db';
+import { billingSuspended } from './billing-ledger';
 
 export { hashPassword, verifyPassword, generateNumericOtp, generateSalt, hashOtp, verifyOtpHash } from './crypto';
 
@@ -142,6 +143,9 @@ export async function authenticateRequest(
     };
   }
 
+  if (auth.role === 'DRIVER' && !['/api/v1/journeys', '/api/v1/auth/me', '/api/v1/auth/logout'].includes(req.nextUrl.pathname)) {
+    return { ok: false, status: 403, errorCode: 'DRIVER_ACCESS', message: 'Driver access is limited to assigned journeys.' };
+  }
   if (allowedRoles && allowedRoles.length > 0 && !allowedRoles.includes(auth.role)) {
     return {
       ok: false,
@@ -154,6 +158,13 @@ export async function authenticateRequest(
   const activeBranchId =
     isGlobal && requestedBranch ? requestedBranch : auth.homeBranchId;
 
+  const billing = db.billing;
+  if (billing && user.tenant_id && req.method === 'POST' &&
+    /^\/api\/v1\/(parcels|journeys|manifests|finance|returns|exceptions)(\/|$)/.test(req.nextUrl.pathname) &&
+    billingSuspended(billing, user.tenant_id, new Date().toISOString())) {
+    return { ok: false, status: 423, errorCode: 'BILLING_SUSPENDED',
+      message: 'An overdue Platinum invoice is blocking operational changes. Open Settings → Billing to submit payment.' };
+  }
   return { ok: true, auth, activeBranchId };
 }
 

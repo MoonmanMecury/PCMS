@@ -33,7 +33,8 @@ async function handlePOST(
     return jsonError(404, 'PARCEL_NOT_FOUND', `Parcel '${lookup}' not found.`);
   }
 
-  if (!canAccessParcel(parcel, activeBranchId, auth.role)) {
+  if (!canAccessParcel(parcel, activeBranchId, auth.role) ||
+    (parcel.current_custody_branch_id !== activeBranchId || parcel.destination_branch_id !== activeBranchId)) {
     return jsonError(403, 'BRANCH_ISOLATION_VIOLATION', 'Parcel does not belong to your branch.');
   }
 
@@ -48,7 +49,9 @@ async function handlePOST(
   const prevStatus = parcel.current_parcel_status;
   const prevHolder = parcel.current_custody_holder_id;
   const now = new Date();
-  const expiry = new Date(now.getTime() + 72 * 3600 * 1000).toISOString();
+  const configuredHours = Number(process.env.PCMS_COLLECTION_OTP_HOURS ?? 72);
+  const hours = Number.isInteger(configuredHours) && configuredHours >= 1 && configuredHours <= 168 ? configuredHours : 72;
+  const expiry = new Date(now.getTime() + hours * 3600 * 1000).toISOString();
 
   // Invalidate any prior active OTP records for this parcel
   for (const rec of db.otp_records) {
@@ -116,7 +119,7 @@ async function handlePOST(
     parcel_id: parcel.parcel_id,
     event_type: 'ARRIVAL_OTP',
     recipient_phone: parcel.recipient_phone,
-    raw_message: `Platinum Courier: Your parcel ${parcel.tracking_reference} from ${parcel.sender_name} has arrived at ${destBranch?.branch_name || 'branch'}. Collection OTP: ${rawOtp}. Valid for 72 hrs. Bring National ID.`,
+    raw_message: `Platinum Courier: Your parcel ${parcel.tracking_reference} from ${parcel.sender_name} is ready for collection at ${destBranch?.branch_name || 'branch'}. Collection OTP: ${rawOtp}. Valid for ${hours} hours. Present the code to collection staff.`,
     otp_to_redact: rawOtp
   });
 

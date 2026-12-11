@@ -114,6 +114,7 @@ async function handlePOST(req: NextRequest) {
 
   const newParcel: DbParcel = {
     parcel_id: parcelId,
+    tenant_id: db.users.find(user => user.user_id === auth.userId)?.tenant_id,
     tracking_reference: trackingReference,
     origin_branch_id: activeBranchId,
     destination_branch_id: destBranchId,

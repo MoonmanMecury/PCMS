@@ -1,5 +1,5 @@
-import type { DbParcel } from './server/db';
-import type { Parcel } from '@/types';
+import type { DbManifest, DbParcel } from './server/db';
+import type { Manifest, Parcel } from '@/types';
 
 export function parcelFromApi(row: DbParcel): Parcel {
   return {
@@ -18,4 +18,13 @@ export function parcelFromApi(row: DbParcel): Parcel {
     paymentStatus: row.payment_status, paymentMethod: row.payment_method, paymentReference: row.payment_reference,
     paymentReceiptNumber: row.receipt_number, bookingTimestamp: row.booking_timestamp, lastUpdatedTimestamp: row.updated_at,
   };
+}
+
+export function manifestFromApi(row: DbManifest & { parcel_ids: string[] }): Manifest {
+  return { id: row.manifest_id, manifestNumber: row.manifest_number, originBranchId: row.origin_branch_id,
+    destinationBranchId: row.destination_branch_id, status: row.manifest_status, tamperSealNumber: row.tamper_seal_number,
+    sealStatus: row.seal_status, vehicleRegistration: row.vehicle_registration, carrierType: row.carrier_type,
+    driverFullName: row.driver_full_name, driverPhone: row.driver_phone, parcelIds: row.parcel_ids,
+    totalWeightKg: row.total_weight_kg, createdAt: row.created_at, arrivedAt: row.arrived_at,
+    closedAt: row.closed_at, dispatchedAt: row.dispatched_at };
 }

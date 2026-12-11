@@ -1,5 +1,6 @@
 'use client';
 
+import { AnimatedNumber } from '@/components/ui/AnimatedNumber';
 import React from 'react';
 import { clsx } from 'clsx';
 
@@ -53,9 +54,9 @@ export const MetricCard: React.FC<MetricCardProps> = ({
   return (
     <div
       className={clsx(
-        'bg-bg-card border border-border-primary rounded-2xl p-4.5 shadow-sm',
-        'transition-all duration-180',
-        clickable && 'cursor-pointer hover:border-brand-primary/40 hover:shadow-md hover:shadow-brand-primary/10 motion-safe:active:scale-[0.985]',
+        'bg-bg-card border border-border-primary rounded-xl p-4',
+        'transition-colors duration-180',
+        clickable && 'cursor-pointer hover:border-border-secondary hover:bg-bg-card-hover',
         className
       )}
       onClick={onClick}
@@ -66,15 +67,15 @@ export const MetricCard: React.FC<MetricCardProps> = ({
     >
       <div className="flex items-start justify-between gap-4">
         <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2 mb-1.5">
-            <div className={clsx('p-2.5 rounded-xl', iconBgStyles[iconBg])}>
+          <div className="flex items-center gap-2 mb-2">
+            <div className={clsx('grid size-8 shrink-0 place-items-center rounded-lg [&>svg]:size-4', iconBg === 'error' ? iconBgStyles.error : 'bg-bg-tertiary text-text-secondary')}>
               {icon}
             </div>
-            <p className="text-[10px] font-semibold uppercase tracking-wider text-text-muted truncate">
+            <p className="text-xs font-medium leading-snug text-text-secondary">
               {label}
             </p>
           </div>
-          <p className="text-2xl font-bold text-text-primary font-mono truncate">{value}</p>
+          <p className="break-words text-2xl font-semibold tabular-nums text-text-primary">{typeof value === 'number' && Number.isFinite(value) ? <AnimatedNumber value={value} /> : value}</p>
           {trend && (
             <div className="mt-2.5 flex items-center gap-1.5">
               <span className={clsx('text-xs font-bold font-mono', trend.positive ? 'text-success' : 'text-error')}>

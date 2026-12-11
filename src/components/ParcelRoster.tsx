@@ -51,6 +51,8 @@ export const ParcelRoster: React.FC<ParcelRosterProps> = ({
       if (statusFilter !== 'ALL' && p.currentStatus !== statusFilter) return false;
       if (!q) return true;
       return (
+        p.id.toLowerCase().includes(q) ||
+        p.senderPhone.toLowerCase().includes(q) ||
         p.trackingReference.toLowerCase().includes(q) ||
         p.senderName.toLowerCase().includes(q) ||
         p.recipientName.toLowerCase().includes(q) ||
@@ -77,7 +79,7 @@ export const ParcelRoster: React.FC<ParcelRosterProps> = ({
           <span className="font-mono font-bold text-brand-primary block">{parcel.trackingReference}</span>
           <span className="text-[10px] text-text-muted flex items-center gap-1 mt-0.5">
             <Clock className="w-3 h-3" />
-            {new Date(parcel.bookingTimestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+            {new Date(parcel.bookingTimestamp).toLocaleString([], { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
           </span>
         </div>
       ),
@@ -184,7 +186,7 @@ export const ParcelRoster: React.FC<ParcelRosterProps> = ({
           setSearchQuery(val);
           setPage(1);
         }}
-        searchPlaceholder="Search tracking #, sender, recipient, phone..."
+        searchPlaceholder="Scan a label or search by parcel ID, reference, name or phone"
         selectedFilter={statusFilter}
         onFilterChange={val => {
           setStatusFilter(val);

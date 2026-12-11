@@ -5,6 +5,8 @@
 import { hashPassword, hashOtp, generateSalt } from './crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { Pool } from 'pg';
+import type { DriverRecord } from '../directory';
+import { createBillingLedger, recordUsage, type BillingLedger } from './billing-ledger';
 
 // ============================================================================
 // TYPES (mirror DDL enums)
@@ -17,6 +19,7 @@ export type UserRole =
   | 'COUNTER_CLERK'
   | 'DISPATCH_CLERK'
   | 'RECEIVING_CLERK'
+  | 'DRIVER'
   | 'COLLECTION_CLERK';
 
 export type ParcelStatus =
@@ -59,6 +62,7 @@ export type ManifestStatus =
   | 'DISPATCHED'
   | 'ARRIVED'
   | 'VERIFYING'
+  | 'CANCELLED'
   | 'CLOSED_VERIFIED'
   | 'DISCREPANT';
 export type ShiftStatus =
@@ -74,6 +78,7 @@ export type DiscrepancyType =
   | 'MISSING_FROM_MANIFEST'
   | 'DAMAGED_CARGO'
   | 'SURPLUS_UNMANIFESTED'
+  | 'MISROUTED' | 'WRONG_BRANCH' | 'OTHER'
   | 'LABEL_UNREADABLE';
 export type DamageCategory =
   | 'CRUSHED'
@@ -82,6 +87,9 @@ export type DamageCategory =
   | 'BROKEN_CONTENTS'
   | 'TAMPERED_OPEN';
 export type NotificationEventType =
+  | 'DISPATCH_CONFIRMATION'
+  | 'DESTINATION_RECEIVED'
+  | 'PAYMENT_CONFIRMATION'
   | 'BOOKING_CONFIRMATION'
   | 'ARRIVAL_OTP'
   | 'OVERDUE_REMINDER'
@@ -105,6 +113,7 @@ export interface DbBranch {
 }
 
 export interface DbUser {
+  tenant_id?: string;
   user_id: string;
   employee_number: string;
   username: string;
@@ -121,6 +130,7 @@ export interface DbUser {
 }
 
 export interface DbParcel {
+  tenant_id?: string;
   parcel_id: string;
   tracking_reference: string;
   origin_branch_id: string;
@@ -165,6 +175,7 @@ export interface DbParcel {
 }
 
 export interface DbManifest {
+  journey_id?: string;
   manifest_id: string;
   manifest_number: string;
   origin_branch_id: string;
@@ -192,9 +203,10 @@ export interface DbManifestItem {
   manifest_item_id: string;
   manifest_id: string;
   parcel_id: string;
-  loading_scanned_at: string;
+  loading_scanned_at?: string;
+  loading_verified_by?: string;
   receiving_scanned_at?: string;
-  verification_status: 'PENDING' | 'VERIFIED_PRESENT' | 'FLAGGED_MISSING' | 'FLAGGED_DAMAGED';
+  verification_status: 'PENDING' | 'VERIFIED_PRESENT' | 'FLAGGED_MISSING' | 'FLAGGED_DAMAGED' | 'UNDER_INVESTIGATION';
 }
 
 export interface DbOtpRecord {
@@ -221,8 +233,8 @@ export interface DbCollectionRecord {
   is_proxy_collection: boolean;
   is_manager_override: boolean;
   collector_full_name: string;
-  collector_id_type: IdDocumentType;
-  collector_id_number: string;
+  collector_id_type?: IdDocumentType;
+  collector_id_number?: string;
   collector_phone: string;
   relationship_to_recipient: ProxyRelationship;
   override_justification?: string;
@@ -254,6 +266,11 @@ export interface DbNotificationRecord {
   event_type: NotificationEventType;
   recipient_phone: string;
   message_body_masked: string;
+  tenant_id?: string;
+  channel?: 'SMS' | 'WHATSAPP';
+  last_attempt_at?: string;
+  protected_message?: string;
+  otp_id?: string;
   queued_at: string;
   sent_at?: string;
   delivery_status: 'QUEUED' | 'SENT' | 'FAILED_RETRYING' | 'FAILED_TERMINAL';
@@ -381,6 +398,10 @@ function createSeedUsers(): DbUser[] {
 // ============================================================================
 
 export interface InMemoryDb {
+  fleet?: import('../journeys').Fleet;
+  billing?: BillingLedger;
+  drivers?: DriverRecord[];
+  tenant_operations?: Record<string, OperationalState>;
   branches: DbBranch[];
   users: DbUser[];
   parcels: DbParcel[];
@@ -495,16 +516,44 @@ function initDb(): InMemoryDb {
 }
 
 const requestDatabase = new AsyncLocalStorage<InMemoryDb>();
+const tenantOperation = new AsyncLocalStorage<OperationalState>();
 let pool: Pool | undefined;
+
+const operationalDefaults = () => ({
+  fleet: undefined as import('../journeys').Fleet | undefined,
+  parcels: [] as DbParcel[], manifests: [] as DbManifest[], manifest_items: [] as DbManifestItem[],
+  otp_records: [] as DbOtpRecord[], collection_records: [] as DbCollectionRecord[],
+  discrepancy_records: [] as DbDiscrepancyRecord[], notification_queue: [] as DbNotificationRecord[],
+  custody_events: [] as DbCustodyEvent[], audit_logs: [] as DbAuditLog[], cashier_shifts: [] as DbCashierShift[],
+  payment_transactions: [] as DbPaymentTransaction[], daily_reconciliations: [] as DbDailyReconciliation[],
+  _parcelSeq: 0, _auditSeq: 0, _custodySeq: 0, _releaseSeq: 0,
+});
+
+type OperationalState = ReturnType<typeof operationalDefaults>;
+
+function stateForKey(key: keyof InMemoryDb) {
+  const operational = tenantOperation.getStore();
+  return operational && (key === 'fleet' || Object.hasOwn(operational, key)) ? operational : requestDatabase.getStore() ?? initDb();
+}
 
 export const db = new Proxy({} as InMemoryDb, {
   get(_, key: keyof InMemoryDb) {
-    return (requestDatabase.getStore() ?? initDb())[key];
+    return Reflect.get(stateForKey(key), key);
   },
   set(_, key: keyof InMemoryDb, value: unknown) {
-    return Reflect.set(requestDatabase.getStore() ?? initDb(), key, value);
+    return Reflect.set(stateForKey(key), key, value);
   },
 });
+
+/** Called inside the same database write as the successful collection. */
+export function recordCollectedParcelCharge(parcel: DbParcel, completedAt: string) {
+  if (!parcel.tenant_id) return;
+  db.billing ??= createBillingLedger();
+  recordUsage(db.billing, {
+    tenantId: parcel.tenant_id, parcelId: parcel.parcel_id, trackingReference: parcel.tracking_reference,
+    completedAt, status: parcel.current_parcel_status, paymentStatus: parcel.payment_status,
+  });
+}
 
 type StoredState = Omit<InMemoryDb, 'active_sessions' | 'revoked_jtis' | 'idempotency_cache'> & {
   active_sessions: [string, string][];
@@ -563,7 +612,20 @@ export function databaseRoute<Args extends unknown[], Result>(
   handler: (...args: Args) => Promise<Result> | Result,
   write = false
 ) {
-  return (...args: Args) => withDatabase(() => handler(...args), write);
+  return (...args: Args) => withDatabase(async () => {
+    const request = args[0];
+    if (!(request instanceof Request)) return handler(...args);
+    const header = request.headers.get('authorization');
+    if (!header?.startsWith('Bearer ')) return handler(...args);
+    const { verifyAccessToken } = await import('./auth');
+    const user = await verifyAccessToken(header.slice(7).trim());
+    const tenantId = user && db.users.find(entry => entry.user_id === user.userId)?.tenant_id;
+    if (!tenantId) return handler(...args);
+    const existing = db.tenant_operations?.[tenantId];
+    const operational = existing ?? operationalDefaults();
+    if (!existing && write) (db.tenant_operations ??= {})[tenantId] = operational;
+    return tenantOperation.run(operational, () => handler(...args));
+  }, write);
 }
 
 // ============================================================================
@@ -571,9 +633,11 @@ export function databaseRoute<Args extends unknown[], Result>(
 // ============================================================================
 
 export function nextTrackingRef(): string {
-  db._parcelSeq++;
+  const state = requestDatabase.getStore() ?? initDb();
+  const highest = Math.max(state._parcelSeq, ...Object.values(state.tenant_operations ?? {}).map(tenant => tenant._parcelSeq));
+  state._parcelSeq = highest + 1;
   const dateStr = new Date().toISOString().slice(0, 10).replace(/-/g, '');
-  return `PLT-${dateStr}-${String(db._parcelSeq).padStart(5, '0')}`;
+  return `PLT-${dateStr}-${String(state._parcelSeq).padStart(5, '0')}`;
 }
 
 export function nextReceiptNumber(branchCode: string): string {

@@ -38,7 +38,7 @@ export const TariffsView: React.FC = () => {
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2">
           <div className="p-4 rounded-xl bg-bg-tertiary/50 border border-border-primary space-y-1">
-            <p className="text-[10px] font-bold uppercase text-text-muted flex items-center gap-1.5">
+            <p className="text-xs font-semibold text-text-muted flex items-center gap-1.5">
               <Scale className="w-3.5 h-3.5 text-brand-primary" /> Weight Rating
             </p>
             <p className="text-xs text-text-secondary">
@@ -50,7 +50,7 @@ export const TariffsView: React.FC = () => {
           </div>
 
           <div className="p-4 rounded-xl bg-bg-tertiary/50 border border-border-primary space-y-1">
-            <p className="text-[10px] font-bold uppercase text-text-muted flex items-center gap-1.5">
+            <p className="text-xs font-semibold text-text-muted flex items-center gap-1.5">
               <ShieldCheck className="w-3.5 h-3.5 text-info" /> Fee Breakdown
             </p>
             <p className="text-xs text-text-secondary">Base Freight: <strong className="font-mono text-text-primary">K{pricing.baseFreightZmw.toFixed(2)}</strong></p>
@@ -59,7 +59,7 @@ export const TariffsView: React.FC = () => {
           </div>
 
           <div className="p-4 rounded-xl bg-success-bg border border-success-border flex flex-col justify-center">
-            <p className="text-[10px] font-bold uppercase text-success-light">Total Payable (ZMW)</p>
+            <p className="text-xs font-semibold text-success-light">Total Payable (ZMW)</p>
             <p className="text-2xl font-black font-mono text-success mt-1">
               ZMW {pricing.totalPayableZmw.toFixed(2)}
             </p>

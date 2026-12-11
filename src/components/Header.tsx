@@ -16,6 +16,7 @@ import {
   AlertTriangle,
   Truck,
   CheckCircle2,
+  ChevronRight,
   Settings as SettingsIcon,
   X,
   Menu
@@ -74,6 +75,8 @@ export const Header: React.FC<HeaderProps> = ({
 
   const dropdownRef = useRef<HTMLDivElement>(null);
   const notifRef = useRef<HTMLDivElement>(null);
+  const notificationPanel = useRef<HTMLDialogElement>(null);
+  const closeNotificationButton = useRef<HTMLButtonElement>(null);
 
   const effectiveBranchId = activeBranchId || currentUser.homeBranchId;
   const currentBranch = BRANCHES.find(b => b.id === effectiveBranchId);
@@ -96,7 +99,7 @@ export const Header: React.FC<HeaderProps> = ({
         setShowUserDropdown(false);
       }
       if (notifRef.current && !notifRef.current.contains(e.target as Node)) {
-        setShowNotifications(false);
+        notificationPanel.current?.close();
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
@@ -111,13 +114,33 @@ export const Header: React.FC<HeaderProps> = ({
       }
       if (e.key === 'Escape') {
         setShowUserDropdown(false);
-        setShowNotifications(false);
-        setShowUserDropdown(false);
+        if (!notificationPanel.current?.matches(':modal')) notificationPanel.current?.close();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [onCommandPalette]);
+
+  useEffect(() => {
+    const mobile = window.matchMedia('(max-width: 639px)');
+    const closeOnLayoutChange = () => notificationPanel.current?.close();
+    mobile.addEventListener('change', closeOnLayoutChange);
+    return () => mobile.removeEventListener('change', closeOnLayoutChange);
+  }, []);
+
+  function toggleNotifications() {
+    const panel = notificationPanel.current;
+    if (!panel) return;
+    if (panel.open) {
+      panel.close();
+      return;
+    }
+    setShowUserDropdown(false);
+    if (window.matchMedia('(max-width: 639px)').matches) panel.showModal();
+    else panel.show();
+    setShowNotifications(true);
+    closeNotificationButton.current?.focus();
+  }
 
   const handleInstallClick = async () => {
     if (!deferredPrompt) return;
@@ -136,17 +159,17 @@ export const Header: React.FC<HeaderProps> = ({
         'pb-1'
       )}
     >
-      <div className="w-full min-h-[56px] flex items-center justify-between gap-2 sm:gap-3 rounded-2xl border border-border-primary/80 bg-bg-secondary/90 px-3 py-2.5 sm:px-4 shadow-[0_8px_28px_rgba(38,49,35,0.06)] backdrop-blur-xl">
+      <div className="w-full min-h-[56px] flex items-center justify-between gap-2 sm:gap-3 rounded-2xl border border-border-primary bg-bg-card/95 px-3 py-2 sm:px-4 backdrop-blur-md">
         {/* Left: Mobile Menu Button & Breadcrumb */}
-        <div className="flex items-center gap-2.5 min-w-0 flex-1">
+        <div className="flex items-center gap-2 min-w-0 lg:flex-[1_1_12rem]">
           <button type="button" onClick={onMobileMenuClick} className="lg:hidden h-9 w-9 shrink-0 inline-flex items-center justify-center rounded-xl border border-border-primary bg-bg-tertiary/70 text-text-secondary hover:bg-bg-tertiary" aria-label="Open navigation menu">
             <Menu className="h-4 w-4" />
           </button>
-          <div className="lg:hidden h-9 w-9 shrink-0 rounded-xl bg-[#D4F53C] text-[#0B0F14] flex items-center justify-center font-black shadow-sm">P</div>
+          <div className="hidden size-9 shrink-0 items-center justify-center rounded-lg bg-[#D4F53C] font-semibold text-[#0B0F14] sm:flex lg:hidden" aria-hidden="true">P</div>
           <div className="min-w-0">
             <div className="flex items-center gap-1.5 text-[10px] sm:text-[11px] text-text-muted">
-              <span className="hidden sm:inline font-medium">{activeGroupLabel || 'Overview'}</span>
-              <span className="hidden sm:inline text-text-muted/50">/</span>
+              <span className="hidden 2xl:inline font-medium shrink-0">{activeGroupLabel || 'Overview'}</span>
+              <span className="hidden 2xl:inline text-text-muted/50">/</span>
               <span className="font-bold text-text-primary text-[13px] sm:text-sm truncate">
                 {activeViewTitle || 'Dashboard'}
               </span>
@@ -159,16 +182,16 @@ export const Header: React.FC<HeaderProps> = ({
           type="button"
           onClick={onCommandPalette}
           className={clsx(
-            'hidden md:flex items-center justify-between gap-3 w-72 lg:w-96 px-3 py-1.5 rounded-xl border text-xs transition-all duration-180 cursor-pointer',
+            'hidden md:flex items-center justify-between gap-2 min-w-0 flex-[1_1_16rem] max-w-sm px-3 py-2 rounded-lg border text-sm transition-colors duration-180 cursor-pointer',
             commandPaletteOpen
-              ? 'bg-bg-input border-brand-primary/40 text-text-primary shadow-sm shadow-brand-primary/10'
+              ? 'bg-bg-input border-brand-primary/40 text-text-primary'
               : 'bg-bg-input/60 border-border-primary text-text-muted hover:border-border-secondary hover:text-text-secondary'
           )}
           aria-label="Open command palette (⌘K)"
         >
           <span className="flex items-center gap-2 truncate">
             <Search className="w-3.5 h-3.5 text-text-muted flex-shrink-0" />
-            <span className="truncate">Search parcels, manifests, actions...</span>
+            <span className="truncate">Search workspace</span>
           </span>
           <kbd className="px-1.5 py-0.5 text-[10px] font-mono bg-bg-tertiary border border-border-primary rounded text-text-muted">
             ⌘K
@@ -178,13 +201,13 @@ export const Header: React.FC<HeaderProps> = ({
         {/* Right Section: Branch Context, Online, PWA, Theme, Notifications, Profile */}
         <div className="flex items-center gap-1 sm:gap-2 shrink-0">
           {/* Branch Context Selector (editable for HO_ADMIN/SYS_ADMIN, locked for branch staff per DEC-004) */}
-          <div className="hidden xl:flex items-center gap-2 bg-bg-tertiary/50 border border-border-primary px-2.5 py-1.5 rounded-xl text-xs">
+          <div className="hidden xl:flex items-center gap-2 bg-bg-secondary border border-border-primary px-3 py-2 rounded-lg text-xs">
             <Building2 className="w-3.5 h-3.5 text-brand-primary flex-shrink-0" />
             {isGlobalAdmin && onBranchChange ? (
               <select
                 value={effectiveBranchId}
                 onChange={e => onBranchChange(e.target.value)}
-                className="bg-transparent text-text-primary font-semibold text-xs focus:outline-none cursor-pointer"
+                className="max-w-44 bg-transparent text-text-primary font-medium text-xs cursor-pointer"
                 aria-label="Select branch context"
               >
                 <option value="ALL">All Network Branches</option>
@@ -223,7 +246,7 @@ export const Header: React.FC<HeaderProps> = ({
             size="icon"
             onClick={onCommandPalette}
             className="md:hidden"
-            aria-label="Search (⌘K)"
+            aria-label="Search workspace"
           >
             <Search className="w-4 h-4" />
           </Button>
@@ -234,60 +257,81 @@ export const Header: React.FC<HeaderProps> = ({
             <span>Online</span>
           </div>
 
-          {/* Notification Centre */}
           <div className="relative" ref={notifRef}>
             <Button
+              type="button"
               variant="ghost"
               size="icon"
-              onClick={() => setShowNotifications(s => !s)}
+              onClick={toggleNotifications}
               aria-label="Notification centre"
-              className={clsx('relative', notifications.length > 0 && 'text-brand-primary')}
+              aria-haspopup="dialog"
+              aria-controls="notification-panel"
+              aria-expanded={showNotifications}
+              className={clsx('relative max-sm:min-h-11 max-sm:min-w-11', notifications.length > 0 && 'text-brand-primary')}
             >
-              <Bell className="w-4 h-4" />
+              <Bell className="size-4" aria-hidden="true" />
               {notifications.length > 0 && (
-                <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-brand-primary ring-2 ring-bg-secondary animate-pulse-soft" aria-hidden="true" />
+                <span className="absolute right-1.5 top-1.5 size-2 rounded-full bg-brand-primary ring-2 ring-bg-secondary" aria-hidden="true" />
               )}
             </Button>
 
-            {showNotifications && (
-              <div className="absolute right-0 mt-2 w-[min(22rem,calc(100vw-1.5rem))] bg-bg-card border border-border-primary rounded-2xl shadow-elevated py-2 z-50 text-xs animate-slide-in-from-top">
-                <div className="px-3.5 py-2 border-b border-border-primary flex items-center justify-between">
-                  <span className="font-bold text-text-primary">Notification Centre</span>
-                  <span className="text-[10px] font-mono bg-brand-primary/15 text-brand-primary px-1.5 py-0.5 rounded-full">
-                    {notifications.length} alert{notifications.length !== 1 ? 's' : ''}
-                  </span>
+            <dialog
+              id="notification-panel"
+              ref={notificationPanel}
+              aria-labelledby="notification-title"
+              className="notification-panel border border-border-primary bg-bg-card text-text-primary shadow-elevated"
+              onClose={() => setShowNotifications(false)}
+              onClick={event => { if (event.target === event.currentTarget) event.currentTarget.close(); }}
+            >
+              <div className="flex min-h-0 flex-col">
+                <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border-primary px-4 py-3">
+                  <div>
+                    <h2 id="notification-title" className="text-base font-semibold">Notifications</h2>
+                    <p className="mt-0.5 text-xs text-text-secondary">{notifications.length} active {notifications.length === 1 ? 'alert' : 'alerts'}</p>
+                  </div>
+                  <Button type="button" variant="ghost" size="icon" ref={closeNotificationButton}
+                    className="max-sm:min-h-11 max-sm:min-w-11" aria-label="Close notifications"
+                    onClick={() => notificationPanel.current?.close()}>
+                    <X className="size-5" aria-hidden="true" />
+                  </Button>
                 </div>
-                <div className="max-h-80 overflow-y-auto divide-y divide-border-primary/60">
+                <div className="min-h-0 overflow-y-auto overscroll-contain">
                   {notifications.length === 0 ? (
-                    <div className="p-6 text-center text-text-muted">
-                      <CheckCircle2 className="w-6 h-6 mx-auto mb-1.5 text-success" />
-                      <p>All operations nominal. No active alerts.</p>
+                    <div className="px-5 py-9 text-center">
+                      <CheckCircle2 className="mx-auto mb-2 size-6 text-success" aria-hidden="true" />
+                      <p className="text-sm font-semibold">You’re all caught up</p>
+                      <p className="mt-1 text-sm text-text-secondary">There are no active alerts.</p>
                     </div>
                   ) : (
-                    notifications.map(item => (
-                      <button
-                        key={item.id}
-                        onClick={() => {
-                          onNavigate?.(item.targetView);
-                          setShowNotifications(false);
-                        }}
-                        className="w-full px-3.5 py-2.5 text-left hover:bg-bg-tertiary/50 flex items-start gap-2.5 transition-colors duration-150 cursor-pointer"
-                      >
-                        {item.severity === 'error' || item.severity === 'warning' ? (
-                          <AlertTriangle className={clsx('w-4 h-4 flex-shrink-0 mt-0.5', item.severity === 'error' ? 'text-error' : 'text-warning')} />
-                        ) : (
-                          <Truck className="w-4 h-4 flex-shrink-0 mt-0.5 text-info" />
-                        )}
-                        <div className="min-w-0 flex-1">
-                          <p className="font-semibold text-text-primary truncate">{item.title}</p>
-                          <p className="text-[11px] text-text-muted mt-0.5">{item.description}</p>
-                        </div>
-                      </button>
-                    ))
+                    <ul className="divide-y divide-border-primary">
+                      {notifications.map(item => (
+                        <li key={item.id}>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              notificationPanel.current?.close();
+                              onNavigate?.(item.targetView);
+                            }}
+                            className="flex min-h-16 w-full items-start gap-3 px-4 py-3 text-left transition-colors hover:bg-bg-tertiary/60 focus-visible:bg-bg-tertiary focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-primary"
+                          >
+                            {item.severity === 'error' || item.severity === 'warning' ? (
+                              <AlertTriangle aria-hidden="true" className={clsx('mt-0.5 size-4 shrink-0', item.severity === 'error' ? 'text-error' : 'text-warning')} />
+                            ) : (
+                              <Truck className="mt-0.5 size-4 shrink-0 text-info" aria-hidden="true" />
+                            )}
+                            <span className="min-w-0 flex-1 break-words">
+                              <span className="block text-sm font-semibold">{item.title}</span>
+                              <span className="mt-1 block text-sm leading-snug text-text-secondary">{item.description}</span>
+                            </span>
+                            <ChevronRight className="mt-0.5 size-4 shrink-0 text-text-muted" aria-hidden="true" />
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
                   )}
                 </div>
               </div>
-            )}
+            </dialog>
           </div>
 
           {/* User & Role Switcher */}
@@ -304,7 +348,7 @@ export const Header: React.FC<HeaderProps> = ({
               className="gap-2"
               leftIcon={<UserCircle className="w-4 h-4 text-brand-primary" />}
             >
-              <div className="text-left hidden md:block">
+              <div className="text-left hidden 2xl:block">
                 <span className="font-semibold text-text-primary block text-xs leading-tight">
                   {currentUser.fullName}
                 </span>

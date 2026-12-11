@@ -22,10 +22,10 @@ export const Card = React.forwardRef<HTMLDivElement, CardProps>(
     ref
   ) => {
     const variantStyles = {
-      default: 'bg-bg-card border border-border-primary shadow-sm',
+      default: 'bg-bg-card border border-border-primary',
       elevated: 'bg-bg-card shadow-lg shadow-elevated border border-transparent',
-      outlined: 'bg-transparent border-2 border-border-secondary',
-      interactive: 'bg-bg-card border border-border-primary hover:border-brand-primary/40 hover:shadow-md hover:shadow-brand-primary/10 transition-all duration-180 cursor-pointer',
+      outlined: 'bg-transparent border border-border-secondary',
+      interactive: 'bg-bg-card border border-border-primary hover:border-brand-primary/40 hover:bg-bg-card-hover transition-all duration-180 cursor-pointer',
       filled: 'bg-bg-tertiary border border-transparent',
     };
 
@@ -44,7 +44,7 @@ export const Card = React.forwardRef<HTMLDivElement, CardProps>(
           'rounded-2xl',
           variantStyles[variant],
           paddingStyles[padding],
-          hoverable && 'transition-all duration-180 hover:shadow-lg hover:-translate-y-0.5',
+          hoverable && 'transition-colors duration-180 hover:bg-bg-card-hover',
           className
         )}
         {...props}

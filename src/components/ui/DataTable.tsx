@@ -100,7 +100,7 @@ export function DataTable<T>({
                   <th
                     key={col.key}
                     className={clsx(
-                      'py-3 px-3 font-bold text-text-secondary uppercase tracking-wider text-[10px]',
+                      'px-3 py-3 text-xs font-semibold text-text-secondary',
                       col.headerClassName,
                       alignClasses[col.align || 'left']
                     )}
@@ -144,7 +144,7 @@ export function DataTable<T>({
                   key={col.key}
                   onClick={() => col.sortable && handleSort(col.key)}
                   className={clsx(
-                    'py-3 px-3 font-bold text-text-secondary uppercase tracking-wider text-[10px]',
+                    'px-3 py-3 text-xs font-semibold text-text-secondary',
                     col.headerClassName,
                     alignClasses[col.align || 'left'],
                     col.sortable && 'cursor-pointer select-none hover:text-brand-primary'

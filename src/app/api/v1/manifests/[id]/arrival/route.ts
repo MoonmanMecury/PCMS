@@ -1,7 +1,7 @@
 import { databaseRoute } from '@/lib/server/db';
 import { NextRequest } from 'next/server';
 import { authenticateRequest } from '@/lib/server/auth';
-import { db, logAudit, logCustodyEvent } from '@/lib/server/db';
+import { db, logAudit } from '@/lib/server/db';
 import { authFailureResponse, jsonError, jsonSuccess, parseJsonBody } from '@/lib/server/http';
 
 // POST /api/v1/manifests/{id}/arrival — WF-06, DEC-002 (Arrival does NOT auto-receive parcels)
@@ -17,7 +17,9 @@ async function handlePOST(
   const lookup = decodeURIComponent(id).trim();
 
   const parsed = await parseJsonBody<{ seal_status?: 'INTACT' | 'BROKEN' | 'MISSING' }>(req);
-  const sealStatus = parsed.ok ? parsed.body.seal_status || 'INTACT' : 'INTACT';
+  if (!parsed.ok) return parsed.response;
+  const sealStatus = parsed.body.seal_status;
+  if (!sealStatus || !['INTACT', 'BROKEN', 'MISSING'].includes(sealStatus)) return jsonError(422, 'INVALID_SEAL', 'Confirm the observed seal condition.');
 
   const manifest = db.manifests.find(
     m => m.manifest_id === lookup || m.manifest_number.toUpperCase() === lookup.toUpperCase()
@@ -26,7 +28,7 @@ async function handlePOST(
     return jsonError(404, 'MANIFEST_NOT_FOUND', `Manifest '${lookup}' not found.`);
   }
 
-  if (manifest.destination_branch_id !== activeBranchId && auth.role !== 'SYS_ADMIN') {
+  if (manifest.destination_branch_id !== activeBranchId) {
     return jsonError(
       403,
       'BRANCH_ISOLATION_VIOLATION',
@@ -34,6 +36,12 @@ async function handlePOST(
     );
   }
 
+  if (manifest.journey_id) {
+    const journey = db.fleet?.journeys.find(j => j.id === manifest.journey_id);
+    if (journey?.status !== 'AT_STOP' || journey.stops[journey.stopIndex] !== activeBranchId) {
+      return jsonError(409, 'JOURNEY_STOP', 'Wait for the driver to confirm arrival at this branch.');
+    }
+  }
   if (manifest.manifest_status !== 'DISPATCHED') {
     return jsonError(
       409,
@@ -48,32 +56,7 @@ async function handlePOST(
   manifest.arrived_at = now;
   manifest.updated_at = now;
 
-  // DEC-002: Transition parcels ONLY to ARRIVED_AT_BRANCH (never RECEIVED)
-  const items = db.manifest_items.filter(mi => mi.manifest_id === manifest.manifest_id);
-  for (const item of items) {
-    const parcel = db.parcels.find(p => p.parcel_id === item.parcel_id);
-    if (parcel) {
-      const prevHolder = parcel.current_custody_holder_id;
-      parcel.current_parcel_status = 'ARRIVED_AT_BRANCH';
-      parcel.current_custody_branch_id = manifest.destination_branch_id;
-      parcel.current_custody_holder_type = 'BRANCH_RECEIVING';
-      parcel.current_custody_holder_id = `RECEIVING_DOCK:${auth.employeeNumber}`;
-      parcel.updated_at = now;
-
-      logCustodyEvent({
-        parcel_id: parcel.parcel_id,
-        previous_status: 'DISPATCHED',
-        new_status: 'ARRIVED_AT_BRANCH',
-        transition_rule_id: 'TRN-005',
-        previous_custody_holder: prevHolder,
-        new_custody_holder: parcel.current_custody_holder_id,
-        branch_id: activeBranchId,
-        acting_user_id: auth.userId,
-        acting_role: auth.role,
-        related_entity_id: manifest.manifest_id
-      });
-    }
-  }
+  const items = db.manifest_items.filter(item => item.manifest_id === manifest.manifest_id);
 
   logAudit({
     acting_user_id: auth.userId,

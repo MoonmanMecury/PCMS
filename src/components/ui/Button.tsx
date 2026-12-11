@@ -29,9 +29,9 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
     ref
   ) => {
     const baseStyles = `
-      inline-flex items-center justify-center font-medium transition-all duration-180
+      inline-flex items-center justify-center font-medium transition-colors duration-180
       focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-bg-primary
-      disabled:opacity-50 disabled:cursor-not-allowed active:scale-[0.98]
+      disabled:opacity-50 disabled:cursor-not-allowed
       select-none
       relative
     `;
@@ -39,7 +39,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
     const variantStyles = {
       primary: `
         bg-brand-primary text-text-inverse hover:bg-brand-600
-        focus-visible:ring-brand-primary/50 shadow-md shadow-brand-500/20
+        focus-visible:ring-brand-primary/50
       `,
       secondary: `
         bg-bg-tertiary text-text-primary hover:bg-bg-tertiary/80

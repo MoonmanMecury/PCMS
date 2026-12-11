@@ -37,7 +37,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
         {label && (
           <label
             htmlFor={inputId}
-            className="block text-[11px] font-bold text-text-secondary uppercase tracking-wider"
+            className="block text-sm font-medium text-text-secondary"
           >
             {label}
             {required && <span className="text-error ml-0.5" aria-hidden="true">*</span>}

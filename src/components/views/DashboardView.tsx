@@ -222,42 +222,27 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   return (
     <div className="space-y-6">
       {/* Role-Specific Operations Banner */}
-      <div className="dashboard-hero bg-gradient-to-r from-bg-card via-bg-card to-brand-primary/10 border border-border-primary rounded-2xl p-6 shadow-md">
+      <div className="dashboard-hero rounded-2xl border border-border-primary bg-bg-card p-4 sm:p-6">
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
           <div>
-            <div className="dashboard-context flex flex-wrap items-center gap-2 mb-1.5">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-brand-primary bg-brand-primary/10 border border-brand-primary/25 px-2 py-0.5 rounded-md">
-                {isHeadOffice
-                  ? 'Head Office Network Command'
-                  : isBranchMgr
-                  ? 'Branch Manager Console'
-                  : 'Branch Counter & Operations'}
-              </span>
-              <span className="text-xs text-text-muted">• {todayString}</span>
-              <span className="text-[11px] font-mono text-text-secondary bg-bg-tertiary px-2 py-0.5 rounded">
-                {isHeadOffice && activeBranchId === 'ALL' ? 'ALL BRANCHES' : activeBranch?.name}
-              </span>
+            <div className="dashboard-context mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-text-secondary">
+              <span>{isHeadOffice && activeBranchId === 'ALL' ? 'All branches' : activeBranch?.name}</span>
+              <span className="size-1 rounded-full bg-text-muted" aria-hidden="true" />
+              <span>{todayString}</span>
             </div>
-            <h1 className="text-2xl font-black text-text-primary">
-              Welcome back, {currentUser.fullName}
+            <h1 className="text-2xl font-semibold tracking-tight text-text-primary sm:text-3xl">
+              {isHeadOffice ? 'Network overview' : 'Branch operations'}
             </h1>
-            <p className="hidden sm:block text-xs text-text-secondary mt-1 max-w-2xl">
-              {isHeadOffice
-                ? 'Monitoring nationwide branch parcel volumes, active trunk transit, financial revenue, and operational exceptions.'
-                : isBranchMgr
-                ? `Supervising ${activeBranch?.name}: inbound receiving verification, customer collections, shift reconciliation, and discrepancy resolution.`
-                : `Active shift at ${activeBranch?.name}: prioritize parcel intake, tracking lookups, manifest loading, and OTP handovers.`}
-            </p>
           </div>
 
           <div className="dashboard-actions flex flex-wrap gap-2">
             {(isHeadOffice || isBranchMgr || currentUser.role === 'COUNTER_CLERK') && (
               <Button variant="primary" leftIcon={<PackagePlus className="w-4 h-4" />} onClick={() => onNavigate('booking')}>
-                Register Parcel
+                Register parcel
               </Button>
             )}
             <Button variant="secondary" leftIcon={<Search className="w-4 h-4" />} onClick={() => onNavigate('tracking')}>
-              Track Parcel
+              Track parcel
             </Button>
           </div>
         </div>
@@ -309,8 +294,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
       {/* Role-Prioritized Daily Task Shortcuts */}
       <div>
-        <h2 className="text-xs font-bold uppercase tracking-wider text-text-muted mb-3">
-          {isHeadOffice ? 'Supervisor Shortcuts' : 'Daily Operational Tasks'}
+        <h2 className="mb-3 text-base font-semibold text-text-primary">
+          {isHeadOffice ? 'Supervisor shortcuts' : 'Daily operations'}
         </h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           <TaskActionTile
@@ -328,7 +313,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <TaskActionTile
             icon={<ArrowDownToLine className="w-5 h-5 text-collection" />}
             title="Inbound Receiving"
-            subtitle="Piece-by-piece barcode verification (DEC-002)"
+            subtitle="Scan parcels against the manifest"
             onClick={() => onNavigate('receiving')}
           />
           <TaskActionTile

@@ -1,58 +1,89 @@
 .page {
-  font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
   min-height: 100dvh;
   display: grid;
   place-items: center;
-  padding: clamp(1rem, 4vw, 4rem);
-  color: #0B0F14;
-  background: radial-gradient(ellipse at 10% 18%, #FFFFFF, transparent 55%),
-    radial-gradient(ellipse at 88% 84%, #94A8FF, transparent 54%), #E1E7FF;
+  padding: max(1rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right))
+    max(1rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
+  color: #0b0f14;
+  background: #f2f4f7;
 }
+
 .panel {
-  width: min(100%, 54rem);
+  width: min(100%, 26rem);
+  padding: clamp(1.25rem, 5vw, 2rem);
+  border: 1px solid #dce2e9;
+  border-radius: 1rem;
+  background: #fff;
+}
+
+.wordmark {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid #e2e7ee;
+  color: #0b1a5c;
+  font: 1.25rem/1.25 Georgia, Cambria, "Times New Roman", serif;
+}
+
+.wordmark svg {
+  box-sizing: content-box;
+  flex: none;
+  padding: .5rem;
+  border-radius: .5rem;
+  color: #fff;
+  background: #0b1a5c;
+}
+
+.form {
   display: grid;
-  grid-template-columns: .85fr 1.15fr;
-  overflow: hidden;
-  border: 1px solid #fff9;
-  border-radius: 1.75rem;
-  background: #FFFFFFED;
-  box-shadow: 0 24px 80px -30px #0B1A5C50;
+  gap: 1rem;
+  padding-top: 1.25rem;
 }
-.brand {
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
-  padding: clamp(1.5rem, 4vw, 3rem);
-  color: #FFFFFF;
-  background-color: #0B1A5C;
-  background-image: radial-gradient(#FFFFFF38 1px, transparent 1px), linear-gradient(145deg, #2447C8, #0B1A5C);
-  background-size: 18px 18px, cover;
+
+.form h1 {
+  margin: 0;
+  font: 400 clamp(1.875rem, 6vw, 2.375rem)/1.1 Georgia, Cambria, "Times New Roman", serif;
+  letter-spacing: -.025em;
 }
-.wordmark, .form h1 { font-family: Georgia, Cambria, "Times New Roman", serif; }
-.wordmark { display: flex; align-items: center; gap: .65rem; font-size: 1.45rem; font-weight: 400; letter-spacing: -.025em; }
-.wordmark svg { box-sizing: content-box; padding: .55rem; border-radius: .75rem; color: #0B0F14; background: #D4F53C; }
-.route { position: absolute; inset: 30% -12% -13% 4%; z-index: -1; color: #BCCAFF88; transform: rotate(-16deg); }
-.route svg { width: 100%; height: 100%; }
-.form { display: grid; gap: 1.4rem; padding: clamp(1.5rem, 5vw, 4rem); }
-.form h1 { margin: 0; font-size: clamp(2.35rem, 4.5vw, 3.15rem); line-height: 1.1; letter-spacing: -.035em; font-weight: 400; }
-.form h1 + p { margin-top: .65rem; font-size: .92rem; color: #495777; }
+
 .form label { color: #334261; }
-.form input { font: inherit; font-size: 1rem; min-height: 48px; background: #FFFFFF; border-color: #B6C2DF; }
+.form input {
+  min-height: 48px;
+  font-size: 1rem;
+  color: #0b0f14;
+  background: #fff;
+  border-color: #aab6cc;
+  border-radius: .5rem;
+}
+
 .password { position: relative; }
-.password input { padding-right: 3.2rem; }
-.password button { position: absolute; right: 2px; bottom: 2px; width: 44px; height: 44px; display: grid; place-items: center; cursor: pointer; }
-.form button[type='submit'] { min-height: 48px; color: #0B0F14; background: #D4F53C; }
-.form button[type='submit']:hover { background: #C2E236; }
-.error { padding: .7rem .9rem; border-radius: .65rem; background: #fcebe5; color: #8a3022; font-size: .88rem; }
-@media (max-width: 639px) {
-  .page { padding: max(1rem, env(safe-area-inset-top)) 1rem max(1rem, env(safe-area-inset-bottom)); }
-  .panel { grid-template-columns: 1fr; max-width: 25rem; border-radius: 1.6rem; }
-  .brand { padding: 1.55rem 1.25rem 1.35rem; }
-  .wordmark { flex-direction: column; gap: .55rem; text-align: center; }
-  .wordmark svg { width: 1.5rem; height: 1.5rem; }
-  .route { inset: -28% -15% -45% 59%; opacity: .27; }
-  .form { gap: 1.15rem; padding: 1.7rem clamp(1.15rem, 6vw, 2rem) 2rem; }
-  .form > div:first-child { text-align: center; }
-  .form h1 { font-size: clamp(2rem, 9vw, 2.55rem); }
-  .form h1 + p { max-width: 24ch; margin: .55rem auto .2rem; line-height: 1.45; }
+.password input { padding-right: 3rem; }
+.password button {
+  position: absolute;
+  inset: auto 2px 2px auto;
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border-radius: .375rem;
+  color: #334261;
+  cursor: pointer;
+}
+.password button:hover { background: #f2f4f7; }
+.password button:focus-visible { outline: 2px solid #0b1a5c; outline-offset: -3px; }
+
+.form button[type='submit'] {
+  min-height: 48px;
+  border-radius: .5rem;
+  color: #0b0f14;
+  background: #d4f53c;
+}
+.form button[type='submit']:hover { background: #c2e236; }
+.error {
+  padding: .75rem;
+  border-radius: .5rem;
+  background: #fcebe5;
+  color: #8a3022;
+  font-size: .875rem;
 }

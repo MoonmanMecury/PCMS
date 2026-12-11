@@ -17,7 +17,7 @@ async function handleGET(
   const lookup = decodeURIComponent(ref).trim();
 
   const parcel = db.parcels.find(
-    p => p.tracking_reference.toUpperCase() === lookup.toUpperCase() || p.parcel_id === lookup
+    p => p.tracking_reference.toUpperCase() === lookup.toUpperCase() || p.parcel_id.toUpperCase() === lookup.toUpperCase()
   );
 
   if (!parcel) {

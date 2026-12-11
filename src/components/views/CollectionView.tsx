@@ -238,21 +238,21 @@ export const CollectionView: React.FC<CollectionViewProps> = ({
               {/* Parcel Details Card */}
               <div className="bg-bg-card border border-border-primary rounded-xl p-4 grid grid-cols-2 gap-3 text-xs">
                 <div>
-                  <span className="text-text-muted text-[10px] uppercase font-bold block">Sender</span>
+                  <span className="text-text-muted text-xs font-semibold block">Sender</span>
                   <p className="text-text-primary font-medium">{selectedParcel.senderName}</p>
                   <p className="text-text-secondary font-mono text-[11px]">{selectedParcel.senderPhone}</p>
                 </div>
                 <div>
-                  <span className="text-text-muted text-[10px] uppercase font-bold block">Designated Recipient</span>
+                  <span className="text-text-muted text-xs font-semibold block">Designated Recipient</span>
                   <p className="text-text-primary font-medium">{selectedParcel.recipientName}</p>
                   <p className="text-text-secondary font-mono text-[11px]">{selectedParcel.recipientPhone}</p>
                 </div>
                 <div>
-                  <span className="text-text-muted text-[10px] uppercase font-bold block">Consignment Contents</span>
+                  <span className="text-text-muted text-xs font-semibold block">Consignment Contents</span>
                   <p className="text-text-secondary truncate">{selectedParcel.goodsDescription}</p>
                 </div>
                 <div>
-                  <span className="text-text-muted text-[10px] uppercase font-bold block">Declared Value</span>
+                  <span className="text-text-muted text-xs font-semibold block">Declared Value</span>
                   <p className="text-brand-primary font-mono font-bold">ZMW {selectedParcel.declaredValueZmw.toFixed(2)}</p>
                 </div>
               </div>
@@ -329,7 +329,7 @@ export const CollectionView: React.FC<CollectionViewProps> = ({
               {/* Handover Action Button */}
               <button
                 type="submit"
-                className="w-full bg-gradient-to-r from-[#2F5BFF] to-[#2F5BFF] hover:from-[#2F5BFF] hover:to-[#2F5BFF] text-white font-bold text-xs py-3 rounded-xl flex items-center justify-center gap-2 shadow-lg shadow-[#2F5BFF]/10 active:scale-98 transition-all cursor-pointer"
+                className="w-full bg-brand-primary text-text-inverse hover:bg-brand-primary/90 text-sm font-semibold py-3 rounded-lg flex items-center justify-center gap-2 transition-colors cursor-pointer"
               >
                 <ShieldCheck className="w-4 h-4 stroke-[2.5]" />
                 <span>Verify OTP & Release Consignment</span>

@@ -7,6 +7,7 @@ export type UserRole =
   | 'COUNTER_CLERK'
   | 'DISPATCH_CLERK'
   | 'RECEIVING_CLERK'
+  | 'DRIVER'
   | 'COLLECTION_CLERK';
 
 export interface Branch {
@@ -19,6 +20,7 @@ export interface Branch {
 }
 
 export interface User {
+  tenantId?: string;
   id: string;
   employeeNumber: string;
   username: string;
@@ -132,7 +134,7 @@ export interface Manifest {
   manifestNumber: string; // MAN-YYYYMMDD-ORIGIN-DEST-NN
   originBranchId: string;
   destinationBranchId: string;
-  status: 'OPEN' | 'SEALED' | 'DISPATCHED' | 'ARRIVED' | 'VERIFYING' | 'CLOSED_VERIFIED' | 'DISCREPANT';
+  status: 'OPEN' | 'SEALED' | 'DISPATCHED' | 'ARRIVED' | 'VERIFYING' | 'CANCELLED' | 'CLOSED_VERIFIED' | 'DISCREPANT';
   tamperSealNumber?: string;
   sealStatus?: 'INTACT' | 'BROKEN' | 'MISSING';
   vehicleRegistration?: string;
@@ -163,6 +165,7 @@ export type NavView =
   | 'exceptions'
   | 'payments'
   | 'reconciliation'
+  | 'billing'
   | 'tariffs'
   | 'branches'
   | 'employees'

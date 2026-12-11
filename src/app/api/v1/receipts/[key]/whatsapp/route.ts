@@ -3,14 +3,15 @@ import { NextRequest } from 'next/server';
 import { authenticateRequest } from '@/lib/server/auth';
 import { authFailureResponse, jsonError, jsonSuccess } from '@/lib/server/http';
 import { findReceipt } from '@/lib/server/receipt';
-import { logAudit } from '@/lib/server/db';
+import { db, logAudit } from '@/lib/server/db';
 
 async function handlePOST(req: NextRequest, ctx: { params: Promise<{ key: string }> }) {
   const session = await authenticateRequest(req, ['COUNTER_CLERK','BRANCH_MGR','SYS_ADMIN']);
   if (!session.ok) return authFailureResponse(session);
   const { key } = await ctx.params;
   const receipt = findReceipt(key);
-  if (!receipt || receipt.payment.branch_id !== session.activeBranchId) return jsonError(404,'NOT_FOUND','Receipt unavailable.');
+  const tenantId = db.users.find(user => user.user_id === session.auth.userId)?.tenant_id;
+  if (!receipt || receipt.parcel.tenant_id !== tenantId || receipt.payment.branch_id !== session.activeBranchId) return jsonError(404,'NOT_FOUND','Receipt unavailable.');
   const { payment, parcel } = receipt;
   if (payment.payment_status !== 'PAID') return jsonError(409,'UNPAID','Payment is no longer settled.');
   if (payment.whatsapp_status === 'accepted') return jsonSuccess({accepted:true});

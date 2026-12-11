@@ -134,7 +134,7 @@ export const ParcelTrackingView: React.FC<ParcelTrackingViewProps> = ({
           <Card variant="default" padding="lg" className="space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-border-primary">
               <div>
-                <p className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Tracking Reference</p>
+                <p className="text-xs font-semibold text-text-muted">Tracking Reference</p>
                 <h2 className="text-xl font-mono font-black text-brand-primary mt-0.5">{selected.trackingReference}</h2>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -158,7 +158,7 @@ export const ParcelTrackingView: React.FC<ParcelTrackingViewProps> = ({
 
             {/* Lifecycle Progress Stepper */}
             <div>
-              <p className="text-[11px] font-bold uppercase tracking-wider text-text-muted mb-3">Transit Lifecycle</p>
+              <p className="text-xs font-semibold text-text-muted mb-3">Transit Lifecycle</p>
               <div className="grid grid-cols-2 sm:grid-cols-7 gap-2">
                 {LIFECYCLE_STEPS.map((step, i) => {
                   const currentIdx = getStepIndex(selected.currentStatus);
@@ -183,7 +183,7 @@ export const ParcelTrackingView: React.FC<ParcelTrackingViewProps> = ({
             {/* Custody & Location */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="p-4 rounded-xl bg-bg-tertiary/40 border border-border-primary space-y-1.5">
-                <p className="text-[10px] font-bold uppercase text-text-muted flex items-center gap-1.5">
+                <p className="text-xs font-semibold text-text-muted flex items-center gap-1.5">
                   <ShieldCheck className="w-3.5 h-3.5 text-brand-primary" /> Current Custody Holder
                 </p>
                 <p className="text-xs font-bold text-text-primary">{selected.currentCustodyHolderType.replace(/_/g, ' ')}</p>
@@ -194,7 +194,7 @@ export const ParcelTrackingView: React.FC<ParcelTrackingViewProps> = ({
               </div>
 
               <div className="p-4 rounded-xl bg-bg-tertiary/40 border border-border-primary space-y-1.5">
-                <p className="text-[10px] font-bold uppercase text-text-muted flex items-center gap-1.5">
+                <p className="text-xs font-semibold text-text-muted flex items-center gap-1.5">
                   <MapPin className="w-3.5 h-3.5 text-info" /> Route & Custody Branch
                 </p>
                 <p className="text-xs font-semibold text-text-primary">
@@ -212,12 +212,12 @@ export const ParcelTrackingView: React.FC<ParcelTrackingViewProps> = ({
             {/* Sender / Recipient & Cargo */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
               <div className="p-4 rounded-xl border border-border-primary space-y-1">
-                <p className="text-[10px] font-bold uppercase text-text-muted">Sender</p>
+                <p className="text-xs font-semibold text-text-muted">Sender</p>
                 <p className="font-bold text-text-primary">{selected.senderName}</p>
                 <p className="font-mono text-text-secondary">{selected.senderPhone}</p>
               </div>
               <div className="p-4 rounded-xl border border-border-primary space-y-1">
-                <p className="text-[10px] font-bold uppercase text-text-muted">Recipient</p>
+                <p className="text-xs font-semibold text-text-muted">Recipient</p>
                 <p className="font-bold text-text-primary">{selected.recipientName}</p>
                 <p className="font-mono text-text-secondary">{selected.recipientPhone}</p>
               </div>
@@ -225,14 +225,14 @@ export const ParcelTrackingView: React.FC<ParcelTrackingViewProps> = ({
 
             <div className="p-4 rounded-xl border border-border-primary bg-bg-secondary/50 flex flex-wrap items-center justify-between gap-3 text-xs">
               <div>
-                <p className="text-[10px] font-bold uppercase text-text-muted">Contents & Rating</p>
+                <p className="text-xs font-semibold text-text-muted">Contents & Rating</p>
                 <p className="font-semibold text-text-primary">{selected.goodsDescription}</p>
                 <p className="text-[11px] text-text-secondary font-mono">
                   Actual: {selected.dimensions.actualWeightKg} kg • Volumetric: {selected.dimensions.volumetricWeightKg} kg • Chargeable: {selected.dimensions.chargeableWeightKg} kg
                 </p>
               </div>
               <div className="text-right">
-                <p className="text-[10px] font-bold uppercase text-text-muted">Paid Total</p>
+                <p className="text-xs font-semibold text-text-muted">Paid Total</p>
                 <p className="text-base font-mono font-black text-success">ZMW {selected.pricing.totalPayableZmw.toFixed(2)}</p>
                 <p className="text-[10px] text-text-muted font-mono">{selected.paymentReceiptNumber || selected.paymentMethod}</p>
               </div>
